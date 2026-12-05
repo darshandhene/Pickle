@@ -1,0 +1,3 @@
+Unzip this file, then double-click Pickle_Browser_Prototype.html to open it in Chrome, Safari, or Edge.
+
+This version includes the end-of-options screen and Review from the start button.
