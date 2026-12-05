@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
-    "test:flow": "node scripts/flow-test.js"
+    "test:flow": "node scripts/flow-test.js",
+    "test:discovery": "node scripts/discovery-test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

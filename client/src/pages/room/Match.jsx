@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import OptionCard from '../../components/OptionCard.jsx';
 import { Button, buttonClass } from '../../components/ui.jsx';
-import { api, store } from '../../lib/api.js';
+import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import Icon from '../../components/Icon.jsx';
@@ -48,7 +48,7 @@ function Confetti() {
 }
 
 function LinkButton({ href, children }) {
-  if (!href) return null;
+  if (typeof href !== 'string' || !/^https?:\/\//i.test(href)) return null;
   return (
     <a
       href={href}
@@ -62,10 +62,9 @@ function LinkButton({ href, children }) {
   );
 }
 
-export default function Match({ room, derived, code }) {
+export default function Match({ room, derived, rematch, joinNextRound }) {
   const { user } = useAuth();
   const toast = useToast();
-  const navigate = useNavigate();
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const option = derived.optionById(room.winner.optionId);
@@ -98,16 +97,10 @@ export default function Match({ room, derived, code }) {
     }
   };
 
-  const rematch = async () => {
+  const startNewRound = async () => {
     setBusy(true);
-    try {
-      const res = await api(`/api/rooms/${code}/rematch`, { method: 'POST', room: code });
-      store.setRoomToken(res.room.code, res.roomToken);
-      navigate(`/room/${res.room.code}`);
-    } catch (err) {
-      toast(err.message, 'error');
-      setBusy(false);
-    }
+    await rematch('fresh');
+    setBusy(false);
   };
 
   return (
@@ -138,7 +131,7 @@ export default function Match({ room, derived, code }) {
             </LinkButton>
             <LinkButton href={option.trailerUrl}>
               <Icon name="play" filled />
-              Watch trailer
+              {option.trailerUrl?.startsWith('https://www.youtube.com/results?') ? 'Search trailers' : 'Watch trailer'}
             </LinkButton>
             <LinkButton href={option.detailsUrl}>
               <Icon name="info" />
@@ -153,7 +146,7 @@ export default function Match({ room, derived, code }) {
             </LinkButton>
             <LinkButton href={option.menuUrl}>
               <Icon name="menu" />
-              Menu & website
+              Restaurant website
             </LinkButton>
           </>
         )}
@@ -169,13 +162,12 @@ export default function Match({ room, derived, code }) {
 
       <div className="space-y-2 border-t border-line pt-5">
         {room.nextRoomCode ? (
-          <Button className="w-full" onClick={() => navigate(`/join/${room.nextRoomCode}`)}>
+          <Button className="w-full" onClick={() => joinNextRound(room.nextRoomCode)}>
             Join the next round
           </Button>
         ) : (
-          derived.isHost &&
-          user && (
-            <Button size="lg" className="w-full" onClick={rematch} loading={busy}>
+          derived.isHost && (
+            <Button size="lg" className="w-full" onClick={startNewRound} loading={busy}>
               <Icon name="repeat" />
               New round, same group
             </Button>

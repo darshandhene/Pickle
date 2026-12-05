@@ -5,7 +5,7 @@ import { randomInt } from 'node:crypto';
 
 export const SWIPE_VALUES = ['like', 'dislike', 'super', 'veto'];
 export const TIEBREAK_SECONDS = 30;
-export const MAX_MEMBERS = 12;
+export const MAX_MEMBERS = 8;
 const ENDED = new Set(['results', 'tiebreak', 'matched', 'closed']);
 
 export const isEnded = (room) => ENDED.has(room.status);
@@ -15,20 +15,19 @@ export function activeMembers(room) {
 }
 
 export function vetoedIds(room) {
-  return new Set(room.swipes.filter((s) => s.value === 'veto').map((s) => s.optionId));
+  const active = new Set(activeMembers(room).map((member) => member.id));
+  return new Set(room.swipes.filter((swipe) => swipe.value === 'veto' && active.has(swipe.memberId)).map((swipe) => swipe.optionId));
 }
 
 export function memberSwipes(room, memberId) {
   return room.swipes.filter((s) => s.memberId === memberId);
 }
 
-export function memberState(room, memberId) {
+export function memberState(room, memberId, vetoed = vetoedIds(room)) {
   const mine = memberSwipes(room, memberId);
-  const vetoed = vetoedIds(room);
   const swiped = new Set(mine.map((s) => s.optionId));
   const remaining = room.options.filter((o) => !vetoed.has(o.id) && !swiped.has(o.id)).length;
   return {
-    swipedCount: mine.length,
     remaining,
     finished: remaining === 0,
     superUsed: mine.some((s) => s.value === 'super'),
@@ -83,6 +82,7 @@ export function topPicks(room, limit = 5) {
         rating: o.rating ?? 0,
       };
     })
+    .filter((pick) => pick.score > 0)
     .sort((a, b) => b.score - a.score || b.approval - a.approval || b.rating - a.rating)
     .slice(0, limit)
     .map(({ rating, ...rest }) => rest);
@@ -120,11 +120,8 @@ export function advance(room) {
 }
 
 export function startTiebreak(room) {
-  const picks = topPicks(room, 3);
-  if (picks.length < 2) {
-    if (picks[0]) setWinner(room, picks[0].optionId, 'top-pick');
-    return false;
-  }
+  const picks = topPicks(room, 2);
+  if (picks.length < 2) return false;
   room.status = 'tiebreak';
   room.tiebreak = {
     optionIds: picks.map((p) => p.optionId),
@@ -134,13 +131,24 @@ export function startTiebreak(room) {
   return true;
 }
 
+export function activeTiebreakVotes(room) {
+  const active = new Set(activeMembers(room).map((member) => member.id));
+  return room.tiebreak.votes.filter((vote) => active.has(vote.memberId));
+}
+
 export function resolveTiebreak(room) {
   if (room.status !== 'tiebreak') return;
   const ids = room.tiebreak.optionIds;
-  const votes = new Map(ids.map((id) => [id, 0]));
-  for (const v of room.tiebreak.votes) votes.set(v.optionId, (votes.get(v.optionId) || 0) + 1);
-  // Most votes wins; ties go to the higher-ranked Top Pick (ids are in rank order).
-  const winner = [...ids].sort((a, b) => votes.get(b) - votes.get(a) || ids.indexOf(a) - ids.indexOf(b))[0];
+  const submitted = activeTiebreakVotes(room).filter((vote) => ids.includes(vote.optionId));
+  if (!submitted.length) {
+    room.status = 'results';
+    room.tiebreak = { noVotes: true };
+    return;
+  }
+  const counts = new Map(ids.map((id) => [id, 0]));
+  for (const vote of submitted) counts.set(vote.optionId, counts.get(vote.optionId) + 1);
+  // Option IDs are already sorted by Top Picks rank. Tied vote counts keep that order.
+  const winner = ids.reduce((best, id) => (counts.get(id) > counts.get(best) ? id : best));
   setWinner(room, winner, 'tiebreak');
 }
 
@@ -156,12 +164,14 @@ export function expireTiebreak(room) {
 /** Shared state broadcast to everyone in the room. Never reveals who voted what. */
 export function publicRoom(room) {
   const vetoed = vetoedIds(room);
+  const members = activeMembers(room);
   const showScores = isEnded(room) && room.status !== 'closed';
   const winnerOption = room.winner?.optionId
     ? room.options.find((o) => o.id === room.winner.optionId)
     : null;
   return {
     code: room.code,
+    revision: room.revision ?? 0,
     category: room.category,
     filters: room.filters,
     source: room.source,
@@ -174,18 +184,20 @@ export function publicRoom(room) {
     startedAt: room.startedAt || null,
     endedAt: room.endedAt || null,
     nextRoomCode: room.nextRoomCode || null,
-    members: activeMembers(room).map((m) => {
-      const st = memberState(room, m.id);
-      return {
-        id: m.id,
-        nickname: m.nickname,
-        avatar: m.avatar || null,
-        isGuest: !m.userId,
-        isHost: m.id === room.hostMemberId,
-        swipedCount: st.swipedCount,
-        finished: st.finished,
-      };
-    }),
+    needsFilterEdit: Boolean(room.needsFilterEdit),
+    tiebreakNoVotes: room.status === 'results' && Boolean(room.tiebreak?.noVotes),
+    progress: {
+      finished: members.filter((member) => memberState(room, member.id, vetoed).finished).length,
+      total: members.length,
+    },
+    members: members.map((member) => ({
+      id: member.id,
+      nickname: member.nickname,
+      avatar: member.avatar || null,
+      isGuest: !member.userId,
+      ready: Boolean(member.ready),
+      isHost: member.id === room.hostMemberId,
+    })),
     options: room.options.map((o) => (o.toObject ? o.toObject() : o)),
     vetoed: [...vetoed],
     winner: winnerOption ? { optionId: room.winner.optionId, reason: room.winner.reason } : null,
@@ -195,7 +207,7 @@ export function publicRoom(room) {
         ? {
             optionIds: room.tiebreak.optionIds,
             endsAt: room.tiebreak.endsAt,
-            voteCount: room.tiebreak.votes.length,
+            voteCount: activeTiebreakVotes(room).length,
           }
         : null,
   };
@@ -235,7 +247,7 @@ export function withRoomLock(code, fn) {
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-export function randomCode(length = 5) {
+export function randomCode(length = 6) {
   let out = '';
   for (let i = 0; i < length; i += 1) out += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
   return out;

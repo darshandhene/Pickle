@@ -7,7 +7,9 @@ import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
 import roomRoutes from './routes/rooms.js';
 import historyRoutes from './routes/history.js';
-import { fetchPlacePhoto } from './services/deck.js';
+import discoveryRoutes from './routes/discovery.js';
+import { fetchPlacePhoto } from './services/googlePlaces.js';
+import { rateLimit } from 'express-rate-limit';
 
 export function createApp() {
   const app = express();
@@ -17,7 +19,8 @@ export function createApp() {
 
   app.get('/api/health', (_req, res) => res.json({
     ok: true,
-    data: { restaurants: config.googlePlacesKey ? 'google' : 'openstreetmap', movies: config.tmdbKey ? 'tmdb' : 'sample' },
+    data: { restaurants: 'openstreetmap', movies: config.tmdbKey && !config.discoveryOffline ? 'tmdb' : 'sample' },
+    googlePlacesPreview: Boolean(config.googlePlacesKey && !config.discoveryOffline),
     googleSignIn: Boolean(config.googleClientId),
   }));
   // Restaurant photos saved on disk (see server/restaurant-photos/README.txt).
@@ -26,14 +29,19 @@ export function createApp() {
   app.use('/api/auth', authRoutes);
   app.use('/api/users', userRoutes);
   app.use('/api/rooms', roomRoutes);
-  app.use('/api', historyRoutes);
+  app.use('/api/discovery', discoveryRoutes);
 
-  app.get('/api/photos/place', async (req, res) => {
-    const photo = await fetchPlacePhoto(String(req.query.name || ''));
+  app.get('/api/photos/place', rateLimit({ windowMs: 60_000, limit: 60 }), async (req, res) => {
+    const photo = await fetchPlacePhoto(req.query.ticket).catch(() => null);
     if (!photo) return res.status(404).end();
-    res.set('Content-Type', photo.type).set('Cache-Control', 'public, max-age=86400').send(photo.body);
+    res.set({
+      'Content-Type': photo.type,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    }).send(photo.body);
   });
 
+  app.use('/api', historyRoutes);
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
   // Optional single-host deploy: serve the built React app too.

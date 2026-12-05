@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import { Room } from '../models/Room.js';
+import { revokeRoomMembership } from '../socket.js';
+import { previewDiscovery } from './discovery.js';
 import { httpError, optionalUser, requireUser, signRoomToken, verifyRoomToken } from '../middleware/auth.js';
 import { buildDeck, enrichWinner, sanitizeFilters } from '../services/deck.js';
 import { cleanAvatar, randomAvatar } from '../services/avatars.js';
 import {
-  MAX_MEMBERS, SWIPE_VALUES, TIEBREAK_SECONDS, activeMembers, advance, expireTiebreak, isEnded,
+  MAX_MEMBERS, SWIPE_VALUES, activeMembers, activeTiebreakVotes, advance, expireTiebreak, isEnded,
   memberState, privateState, publicRoom, randomCode, resolveTiebreak, setWinner, startTiebreak,
   topPicks, vetoedIds, withRoomLock,
 } from '../services/roomLogic.js';
@@ -20,13 +22,15 @@ async function loadRoom(code) {
 }
 
 /** Which member is calling? Proven by the x-room-token header. */
-function memberFromRequest(req, room, { required = true } = {}) {
+function memberFromRequest(req, room, { required = true, allowPreviousRound = false } = {}) {
   const token = req.get('x-room-token');
   let member = null;
   if (token) {
     try {
       const p = verifyRoomToken(token);
-      if (p.r === room.code) member = room.members.id(p.m);
+      if (p.r === room.code || (allowPreviousRound && p.r === room.previousRoomCode)) {
+        member = room.members.id(p.m);
+      }
     } catch {
       // fall through
     }
@@ -44,71 +48,100 @@ function broadcast(req, room) {
   req.app.get('io')?.to(room.code).emit('room:state', publicRoom(room));
 }
 
-async function uniqueCode() {
-  for (let i = 0; i < 10; i += 1) {
-    const code = randomCode();
-    if (!(await Room.exists({ code }))) return code;
-  }
-  throw new Error('Could not allocate a room code');
-}
+const timers = new Map();
 
-/** Save, enrich a fresh winner, broadcast, respond with the caller's view. */
-async function commit(req, res, room, member, status = 200) {
+async function saveOutcome(room) {
   if (room.status === 'matched' && room.isModified('winner')) await enrichWinner(room);
   await room.save();
+  if (room.status !== 'tiebreak') {
+    clearTimeout(timers.get(room.code));
+    timers.delete(room.code);
+  }
+}
+
+/** The timer and REST callers use the same settlement path under the room lock. */
+async function settleExpiredTiebreak(room, io) {
+  if (!expireTiebreak(room)) return false;
+  await saveOutcome(room);
+  io?.to(room.code).emit('room:state', publicRoom(room));
+  return true;
+}
+
+function scheduleTiebreak(room, io) {
+  if (room.status !== 'tiebreak' || timers.has(room.code)) return;
+  const { code } = room;
+  const delay = Math.max(0, room.tiebreak.endsAt.getTime() - Date.now());
+  const timer = setTimeout(() => {
+    withRoomLock(code, async () => {
+      if (timers.get(code) !== timer) return;
+      timers.delete(code);
+      const current = await Room.findOne({ code });
+      if (current && !(await settleExpiredTiebreak(current, io))) scheduleTiebreak(current, io);
+    }).catch((err) => console.error('[tiebreak]', err));
+  }, delay);
+  timer.unref();
+  timers.set(code, timer);
+}
+
+async function commit(req, res, room, member) {
+  await saveOutcome(room);
   broadcast(req, room);
-  res.status(status).json({ room: publicRoom(room), me: member ? privateState(room, member.id) : null });
+  res.json({ room: publicRoom(room), me: member ? privateState(room, member.id) : null });
 }
 
 /** A signed-in person's avatar as plain numbers, copied into the room. */
 const plainAvatar = (user) => user.toPublic().avatar || undefined;
 
-async function createRoom(user, category, filters) {
-  if (!['restaurants', 'movies'].includes(category)) throw httpError(400, 'Choose Restaurants or Movies.');
+async function lobbyDeck(category, filters) {
   const clean = sanitizeFilters(category, filters);
   const { options, source, notice, theatres, theatresNear } = await buildDeck(category, clean);
   if (!options.length) {
     throw httpError(422, 'Nothing matches those filters. Try a bigger radius, a higher price range or fewer restrictions.');
   }
-  const room = new Room({ code: await uniqueCode(), category, filters: clean, options, source, notice, theatres, theatresNear });
-  room.members.push({ userId: user._id, nickname: user.name.slice(0, 24), avatar: plainAvatar(user) });
-  const host = room.members[0];
-  room.hostMemberId = host.id;
-  await room.save();
-  return { room, host };
+  return { filters: clean, options, source, notice, theatres, theatresNear };
+}
+
+async function insertRoom(fields, members, hostMemberId) {
+  for (let i = 0; i < 10; i += 1) {
+    const room = new Room({ code: randomCode(), ...fields, members });
+    room.hostMemberId = hostMemberId ?? room.members[0].id;
+    try {
+      return await room.save();
+    } catch (err) {
+      if (err.code !== 11000 || !err.keyPattern?.code) throw err;
+    }
+  }
+  throw new Error('Could not allocate a room code');
+}
+
+async function createRoom(user, category, filters) {
+  if (!['restaurants', 'movies'].includes(category)) throw httpError(400, 'Choose Restaurants or Movies.');
+  const deck = await lobbyDeck(category, filters);
+  return insertRoom({ category, ...deck }, [
+    { userId: user._id, nickname: user.name.slice(0, 24), avatar: plainAvatar(user) },
+  ]);
+}
+
+function roomEntry(room, memberId) {
+  return { room: publicRoom(room), me: privateState(room, memberId), roomToken: signRoomToken(room.code, memberId) };
 }
 
 // POST /api/rooms: create a room and its deck. Hosts need an account.
 router.post('/', requireUser, async (req, res) => {
-  const { room, host } = await createRoom(req.user, req.body?.category, req.body?.filters || {});
-  res.status(201).json({ room: publicRoom(room), me: privateState(room, host.id), roomToken: signRoomToken(room.code, host.id) });
+  const room = await createRoom(req.user, req.body?.category, req.body?.filters || {});
+  res.status(201).json(roomEntry(room, room.hostMemberId));
 });
 
-// POST /api/rooms/preview: how many options the current filters would give, before creating a room.
-// Powers the wizard's live "14 options fit" count. Nothing is saved.
-router.post('/preview', requireUser, async (req, res) => {
-  const category = req.body?.category;
-  if (!['restaurants', 'movies'].includes(category)) throw httpError(400, 'Choose Restaurants or Movies.');
-  const { options, source, notice, theatres, theatresNear } = await buildDeck(category, sanitizeFilters(category, req.body?.filters || {}));
-  res.json({
-    count: options.length,
-    source,
-    notice: notice || '',
-    theatresNear: theatresNear || null,
-    theatres: (theatres || []).slice(0, 4),
-    sample: options.slice(0, 3).map((o) => ({ id: o.id, title: o.title, emoji: o.emoji, image: o.image })),
-  });
-});
+// Preserve the original wizard endpoint for existing clients.
+router.post('/preview', requireUser, previewDiscovery);
 
 // GET /api/rooms/:code: room details (plus your own state if you are a member).
 router.get('/:code', async (req, res) => {
   const code = normCode(req.params.code);
   await withRoomLock(code, async () => {
     const room = await loadRoom(code);
-    if (expireTiebreak(room)) {
-      await room.save();
-      broadcast(req, room);
-    }
+    const io = req.app.get('io');
+    if (!(await settleExpiredTiebreak(room, io))) scheduleTiebreak(room, io);
     const member = memberFromRequest(req, room, { required: false });
     res.json({ room: publicRoom(room), me: member ? privateState(room, member.id) : null });
   });
@@ -122,13 +155,13 @@ router.post('/:code/join', optionalUser, async (req, res) => {
 
     // Already in (same browser token, or same account on another device)?
     const existing =
-      memberFromRequest(req, room, { required: false }) ||
+      memberFromRequest(req, room, { required: false, allowPreviousRound: true }) ||
       (req.user && room.members.find((m) => m.userId?.equals(req.user._id) && !m.left));
     if (existing) {
-      return res.json({ room: publicRoom(room), me: privateState(room, existing.id), roomToken: signRoomToken(room.code, existing.id) });
+      return res.json(roomEntry(room, existing.id));
     }
 
-    if (isEnded(room)) throw httpError(409, 'This round has already ended.');
+    if (room.status !== 'lobby') throw httpError(409, 'This round has already started.');
     if (activeMembers(room).length >= MAX_MEMBERS) throw httpError(409, `This room is full (${MAX_MEMBERS} people max).`);
 
     let nickname = String(req.body?.nickname || req.user?.name || '').trim().replace(/\s+/g, ' ').slice(0, 20);
@@ -144,7 +177,39 @@ router.post('/:code/join', optionalUser, async (req, res) => {
     const member = room.members[room.members.length - 1];
     await room.save();
     broadcast(req, room);
-    res.status(201).json({ room: publicRoom(room), me: privateState(room, member.id), roomToken: signRoomToken(room.code, member.id) });
+    res.status(201).json(roomEntry(room, member.id));
+  });
+});
+
+router.post('/:code/ready', async (req, res) => {
+  const code = normCode(req.params.code);
+  await withRoomLock(code, async () => {
+    const room = await loadRoom(code);
+    const member = memberFromRequest(req, room);
+    if (room.status !== 'lobby') throw httpError(409, 'Ready status can only change in the lobby.');
+    const { ready } = req.body || {};
+    if (typeof ready !== 'boolean') throw httpError(400, 'Ready must be true or false.');
+    member.ready = ready;
+    await commit(req, res, room, member);
+  });
+});
+
+router.post('/:code/filters', async (req, res) => {
+  const code = normCode(req.params.code);
+  await withRoomLock(code, async () => {
+    const room = await loadRoom(code);
+    const member = memberFromRequest(req, room);
+    requireHost(room, member);
+    if (room.status !== 'lobby') throw httpError(409, 'Filters can only change in the lobby.');
+    const { filters } = req.body || {};
+    if (!filters || typeof filters !== 'object' || Array.isArray(filters)) {
+      throw httpError(400, 'Send the room filters as an object.');
+    }
+    const deck = await lobbyDeck(room.category, filters);
+    room.set(deck);
+    room.needsFilterEdit = false;
+    for (const active of activeMembers(room)) active.ready = false;
+    await commit(req, res, room, member);
   });
 });
 
@@ -156,6 +221,11 @@ router.post('/:code/start', async (req, res) => {
     const member = memberFromRequest(req, room);
     requireHost(room, member);
     if (room.status !== 'lobby') throw httpError(409, 'This round has already started.');
+    if (room.needsFilterEdit) throw httpError(409, 'Save the new filters before starting.');
+    const members = activeMembers(room);
+    if (members.length < 2) throw httpError(409, 'Invite at least one friend before starting.');
+    if (members.length > MAX_MEMBERS) throw httpError(409, `Only ${MAX_MEMBERS} people can play at once.`);
+    if (members.some((m) => !m.ready)) throw httpError(409, 'Everyone must be ready before starting.');
     room.status = 'swiping';
     room.startedAt = new Date();
     await commit(req, res, room, member);
@@ -207,15 +277,27 @@ router.post('/:code/leave', async (req, res) => {
   await withRoomLock(code, async () => {
     const room = await loadRoom(code);
     const member = memberFromRequest(req, room);
+    if (await settleExpiredTiebreak(room, req.app.get('io')) || !['lobby', 'swiping', 'tiebreak'].includes(room.status)) {
+      throw httpError(409, 'This round has already ended.');
+    }
     member.left = true;
     const remaining = activeMembers(room);
     if (member.id === room.hostMemberId && remaining.length) {
       // Prefer someone with an account so rematch still works.
       room.hostMemberId = (remaining.find((m) => m.userId) || remaining[0]).id;
     }
-    if (!remaining.length && room.status === 'lobby') room.status = 'closed';
-    advance(room);
-    await room.save();
+    const wasTiebreak = room.status === 'tiebreak';
+    if ((!remaining.length && room.status === 'lobby') ||
+        (remaining.length < 2 && (room.status === 'swiping' || wasTiebreak))) {
+      room.status = 'closed';
+      room.endedAt = new Date();
+    } else if (wasTiebreak && activeTiebreakVotes(room).length === remaining.length) {
+      resolveTiebreak(room);
+    } else {
+      advance(room);
+    }
+    await saveOutcome(room);
+    await revokeRoomMembership(req.app.get('io'), code, member.id);
     broadcast(req, room);
     res.json({ ok: true });
   });
@@ -237,14 +319,19 @@ router.post('/:code/end', async (req, res) => {
 
 // GET /api/rooms/:code/results: the match, or the ranked Top Picks.
 router.get('/:code/results', async (req, res) => {
-  const room = await loadRoom(req.params.code);
-  if (!isEnded(room)) throw httpError(409, 'Results are ready once everyone has finished swiping.');
-  const pub = publicRoom(room);
-  const byId = (id) => room.options.find((o) => o.id === id);
-  res.json({
-    status: room.status,
-    winner: pub.winner ? { ...pub.winner, option: byId(pub.winner.optionId) } : null,
-    topPicks: topPicks(room).map((p) => ({ ...p, option: byId(p.optionId) })),
+  const code = normCode(req.params.code);
+  await withRoomLock(code, async () => {
+    const room = await loadRoom(code);
+    const io = req.app.get('io');
+    if (!(await settleExpiredTiebreak(room, io))) scheduleTiebreak(room, io);
+    if (!isEnded(room)) throw httpError(409, 'Results are ready once everyone has finished swiping.');
+    const pub = publicRoom(room);
+    const byId = (id) => room.options.find((o) => o.id === id);
+    res.json({
+      status: room.status,
+      winner: pub.winner ? { ...pub.winner, option: byId(pub.winner.optionId) } : null,
+      topPicks: pub.topPicks.map((p) => ({ ...p, option: byId(p.optionId) })),
+    });
   });
 });
 
@@ -264,10 +351,7 @@ router.post('/:code/finalize', async (req, res) => {
   });
 });
 
-// Tie-breaker timers live in memory; GET /:code also resolves expired ones after a restart.
-const timers = new Map();
-
-// POST /api/rooms/:code/tiebreak: host starts a 30-second vote between the top 3.
+// POST /api/rooms/:code/tiebreak: host starts a 30-second vote between two finalists.
 router.post('/:code/tiebreak', async (req, res) => {
   const code = normCode(req.params.code);
   await withRoomLock(code, async () => {
@@ -275,22 +359,9 @@ router.post('/:code/tiebreak', async (req, res) => {
     const member = memberFromRequest(req, room);
     requireHost(room, member);
     if (room.status !== 'results') throw httpError(409, 'A tie-breaker can only start from the results screen.');
-    if (startTiebreak(room)) {
-      clearTimeout(timers.get(code));
-      const io = req.app.get('io');
-      timers.set(code, setTimeout(() => {
-        timers.delete(code);
-        withRoomLock(code, async () => {
-          const r = await Room.findOne({ code });
-          if (r && expireTiebreak(r)) {
-            await enrichWinner(r);
-            await r.save();
-            io?.to(code).emit('room:state', publicRoom(r));
-          }
-        }).catch((err) => console.error('[tiebreak]', err));
-      }, TIEBREAK_SECONDS * 1000 + 250));
-    }
+    if (!startTiebreak(room)) throw httpError(409, 'A tie-breaker needs two Top Picks.');
     await commit(req, res, room, member);
+    scheduleTiebreak(room, req.app.get('io'));
   });
 });
 
@@ -300,36 +371,49 @@ router.post('/:code/tiebreak/vote', async (req, res) => {
   await withRoomLock(code, async () => {
     const room = await loadRoom(code);
     const member = memberFromRequest(req, room);
-    if (expireTiebreak(room)) return commit(req, res, room, member);
+    if (await settleExpiredTiebreak(room, req.app.get('io'))) throw httpError(409, 'The tie-breaker is over.');
     if (room.status !== 'tiebreak') throw httpError(409, 'The tie-breaker is over.');
-    const { optionId } = req.body || {};
+    const { optionId, endsAt } = req.body || {};
+    if (endsAt !== undefined && endsAt !== room.tiebreak.endsAt.toISOString()) {
+      throw httpError(409, 'This vote is for an earlier tie-breaker.');
+    }
     if (!room.tiebreak.optionIds.includes(optionId)) throw httpError(400, 'Vote for one of the finalists.');
     if (room.tiebreak.votes.some((v) => v.memberId === member.id)) throw httpError(409, 'You already voted.');
     room.tiebreak.votes.push({ memberId: member.id, optionId });
-    if (room.tiebreak.votes.length >= activeMembers(room).length) {
+    if (activeTiebreakVotes(room).length >= activeMembers(room).length) {
       resolveTiebreak(room);
-      clearTimeout(timers.get(code));
-      timers.delete(code);
     }
     await commit(req, res, room, member);
   });
 });
 
-// POST /api/rooms/:code/rematch: same group, same filters, fresh deck.
-router.post('/:code/rematch', requireUser, async (req, res) => {
+// The previous room token lets a reserved member claim their seat in the next room.
+router.post('/:code/rematch', async (req, res) => {
   const code = normCode(req.params.code);
   await withRoomLock(code, async () => {
     const room = await loadRoom(code);
     const member = memberFromRequest(req, room);
     requireHost(room, member);
-    if (!isEnded(room)) throw httpError(409, 'Finish this round first.');
+    if (!isEnded(room) || room.status === 'tiebreak') throw httpError(409, 'Finish this round first.');
     if (room.nextRoomCode) throw httpError(409, 'A new round has already been started.');
-    const { room: next, host } = await createRoom(req.user, room.category, room.filters);
+    const { mode = 'fresh' } = req.body || {};
+    if (!['fresh', 'review', 'preferences'].includes(mode)) throw httpError(400, 'Unknown next round mode.');
+    const { category, filters, options, source, notice, theatres, theatresNear } = room.toObject();
+    const deck = mode === 'fresh'
+      ? await lobbyDeck(category, filters)
+      : { filters, options, source, notice, theatres, theatresNear };
+    const members = activeMembers(room).map(({ _id, userId, nickname, avatar }) => ({ _id, userId, nickname, avatar }));
+    const next = await insertRoom({
+      category,
+      ...deck,
+      previousRoomCode: code,
+      needsFilterEdit: mode === 'preferences',
+    }, members, room.hostMemberId);
     room.nextRoomCode = next.code;
     await room.save();
     broadcast(req, room);
     req.app.get('io')?.to(room.code).emit('room:rematch', { code: next.code });
-    res.status(201).json({ room: publicRoom(next), me: privateState(next, host.id), roomToken: signRoomToken(next.code, host.id) });
+    res.status(201).json(roomEntry(next, next.hostMemberId));
   });
 });
 

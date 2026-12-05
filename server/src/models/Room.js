@@ -39,6 +39,7 @@ const memberSchema = new Schema(
     userId: { type: Schema.Types.ObjectId, ref: 'User' },
     nickname: { type: String, required: true, maxlength: 24 },
     avatar: { type: Object }, // copied from the account when a signed-in person joins; guests have none
+    ready: { type: Boolean, default: false },
     left: { type: Boolean, default: false },
     joinedAt: { type: Date, default: Date.now },
   },
@@ -82,13 +83,22 @@ const roomSchema = new Schema(
       optionIds: [String],
       endsAt: Date,
       votes: [{ _id: false, memberId: String, optionId: String }],
+      noVotes: Boolean,
     },
     startedAt: Date,
     endedAt: Date,
     nextRoomCode: String,
+    previousRoomCode: String,
+    needsFilterEdit: { type: Boolean, default: false },
+    revision: { type: Number, default: 0 },
   },
   { timestamps: true, minimize: false },
 );
+
+// Room mutations are serialized by the room lock. Persist an ordering key for reconnects.
+roomSchema.pre('save', function () {
+  if (this.isModified()) this.revision += 1;
+});
 
 roomSchema.index({ 'members.userId': 1, createdAt: -1 });
 
