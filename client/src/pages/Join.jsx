@@ -91,7 +91,7 @@ export default function Join() {
   };
 
   const host = room?.members.find((m) => m.isHost);
-  const joinClosed = room && room.status !== 'lobby';
+  const ended = room && !['lobby', 'swiping'].includes(room.status);
   const cat = room && CATEGORY[room.category];
 
   return (
@@ -111,9 +111,9 @@ export default function Join() {
                 {room.members.length} {room.members.length === 1 ? 'person' : 'people'} in
               </p>
             </div>
-            {joinClosed ? (
+            {ended ? (
               <>
-                <ErrorBox>{room.status === 'swiping' ? 'This round has already started.' : 'This round has already ended.'}</ErrorBox>
+                <ErrorBox>This round has already ended.</ErrorBox>
                 {room.nextRoomCode && (
                   <Button className="w-full" onClick={() => navigate(`/join/${room.nextRoomCode}`)}>
                     Join the next round
@@ -173,7 +173,7 @@ export default function Join() {
                 </Field>
                 <ErrorBox>{error}</ErrorBox>
                 <Button type="submit" size="lg" className="w-full" loading={busy} disabled={!nickname.trim()}>
-                  Join room
+                  {room.status === 'swiping' ? 'Jump in' : 'Join room'}
                 </Button>
               </form>
             )}

@@ -18,15 +18,14 @@ export default function Tiebreak({ room, me, derived, act, refresh }) {
   // If the timer ran out and no live update arrived, re-fetch (the server settles expired votes on read).
   useEffect(() => {
     if (seconds > 0) return undefined;
-    void refresh();
     const t = setInterval(refresh, 2000);
     return () => clearInterval(t);
   }, [seconds, refresh]);
 
   const vote = async (optionId) => {
-    if (myVote || seconds === 0) return;
+    if (myVote) return;
     setVoting(optionId);
-    const res = await act('/tiebreak/vote', { optionId, endsAt: room.tiebreak.endsAt });
+    const res = await act('/tiebreak/vote', { optionId });
     if (!res) setVoting(null);
   };
 
@@ -49,7 +48,7 @@ export default function Tiebreak({ room, me, derived, act, refresh }) {
             : 'Tap your favorite. One vote each.'}
         </p>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         {room.tiebreak.optionIds.map((id) => {
           const o = derived.optionById(id);
           const chosen = myVote === id;
@@ -58,7 +57,7 @@ export default function Tiebreak({ room, me, derived, act, refresh }) {
               key={id}
               type="button"
               onClick={() => vote(id)}
-              disabled={Boolean(myVote) || seconds === 0}
+              disabled={Boolean(myVote)}
               aria-pressed={chosen}
               className={`overflow-hidden rounded-3xl bg-surface text-left shadow-sm ring-4 transition-[box-shadow,opacity,transform] duration-150 ease-out active:scale-[0.98] ${
                 chosen ? 'ring-pickle-500' : 'ring-transparent hover:ring-pickle-200'

@@ -22,7 +22,7 @@ export default function DetailsDialog({ option, category, onClose, onVote }) {
     category === 'movies'
       ? [
           { href: option?.showtimesUrl, icon: 'clock', label: 'Showtimes' },
-          { href: option?.trailerUrl, icon: 'play', label: option?.trailerUrl?.startsWith('https://www.youtube.com/results?') ? 'Search trailers' : 'Trailer', filled: true },
+          { href: option?.trailerUrl, icon: 'play', label: 'Trailer', filled: true },
           { href: option?.detailsUrl, icon: 'info', label: 'Full details' },
         ]
       : [

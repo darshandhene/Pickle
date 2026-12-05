@@ -7,22 +7,6 @@ import { GENRES } from '../../lib/constants.js';
 const KM_PER_MI = 1.609344;
 const THEATRE_PHOTO = 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=900&q=75';
 
-const LANGUAGES = [
-  ['', 'Any language'], ['en', 'English'], ['hi', 'Hindi'], ['es', 'Spanish'],
-  ['fr', 'French'], ['ja', 'Japanese'], ['ko', 'Korean'], ['zh', 'Chinese'],
-];
-
-function OriginalLanguage({ value, onChange }) {
-  return (
-    <label className="block space-y-1 text-sm font-semibold">
-      <span className="block">Original language</span>
-      <select value={value || ''} onChange={(event) => onChange(event.target.value)} className="rounded-xl bg-surface-2 px-3 py-2">
-        {LANGUAGES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-      </select>
-    </label>
-  );
-}
-
 const YEARS = [
   { value: 'any', label: 'Any year' },
   { value: '2020s', label: '2020s' },
@@ -137,10 +121,11 @@ export function MovieBasics({ f, set, onError }) {
   );
 }
 
-export function MovieGenreFilters({ f, set }) {
-  return (
-    <>
-        <OriginalLanguage value={f.language} onChange={(language) => set({ language })} />
+/** Step 3 for movies: genre and year (in), or a look at what's showing nearby (out). */
+export function MovieFinal({ f, set, preview }) {
+  if (f.mode === 'in') {
+    return (
+      <div className="space-y-7">
         <fieldset className="space-y-3">
           <legend className="text-sm font-semibold text-ink/80">Genre</legend>
           <div className="flex flex-wrap gap-2">
@@ -154,16 +139,6 @@ export function MovieGenreFilters({ f, set }) {
             ))}
           </div>
         </fieldset>
-    </>
-  );
-}
-
-/** Step 3 for movies: genre and year (in), or a look at what's showing nearby (out). */
-export function MovieFinal({ f, set, preview }) {
-  if (f.mode === 'in') {
-    return (
-      <div className="space-y-7">
-        <MovieGenreFilters f={f} set={set} />
         <fieldset className="space-y-3">
           <legend className="text-sm font-semibold text-ink/80">Released</legend>
           <div className="flex flex-wrap gap-2">
@@ -182,7 +157,6 @@ export function MovieFinal({ f, set, preview }) {
   const theatres = preview.theatres || [];
   return (
     <div className="space-y-7">
-      <MovieGenreFilters f={f} set={set} />
       <section className="space-y-3">
         <h2 className="eyebrow text-label-3">New in theatres · {month}</h2>
         <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">

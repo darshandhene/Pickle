@@ -7,7 +7,6 @@ import { joinUrl } from '../../lib/format.js';
 import { useToast } from '../../lib/toast.jsx';
 import Icon from '../../components/Icon.jsx';
 import Theatres from '../../components/Theatres.jsx';
-import LobbyFilters from './LobbyFilters.jsx';
 
 const LOBBY_PHOTO = {
   restaurants: 'https://images.unsplash.com/photo-1516211697506-8360dbcfe9a4?auto=format&fit=crop&w=1400&q=80',
@@ -17,14 +16,6 @@ const LOBBY_PHOTO = {
 export default function Lobby({ room, me, derived, act }) {
   const toast = useToast();
   const [starting, setStarting] = useState(false);
-  const [changingReady, setChangingReady] = useState(false);
-  const [editing, setEditing] = useState(room.needsFilterEdit && derived.isHost);
-  const isReady = room.members.find((member) => member.id === me.id)?.ready ?? false;
-  const canStart = !room.needsFilterEdit && room.members.length >= 2 && room.members.length <= 8 && room.members.every((member) => member.ready);
-  let startHint = 'Everyone must be ready to start.';
-  if (room.needsFilterEdit) startHint = 'Save the new filters before starting.';
-  else if (room.members.length < 2) startHint = 'Invite at least one friend to start.';
-  else if (room.members.length > 8) startHint = 'Only eight people can play at once.';
   const url = joinUrl(room.code);
   const cat = CATEGORY[room.category];
 
@@ -50,12 +41,6 @@ export default function Lobby({ room, me, derived, act }) {
     setStarting(true);
     await act('/start');
     setStarting(false);
-  };
-
-  const toggleReady = async () => {
-    setChangingReady(true);
-    await act('/ready', { ready: !isReady });
-    setChangingReady(false);
   };
 
   return (
@@ -112,26 +97,23 @@ export default function Lobby({ room, me, derived, act }) {
                   {m.nickname}
                   {m.id === me.id && <span className="font-normal text-label-3"> (you)</span>}
                 </span>
-                <span className={`ml-auto whitespace-nowrap text-xs font-semibold ${m.ready ? 'text-pickle-700' : 'text-label-3'}`}>
-                  {m.ready ? 'Ready' : 'Not ready'}
-                </span>
-                {m.isHost && <span className="rounded-full bg-pickle-100 px-2.5 py-0.5 text-xs font-bold text-pickle-800">Host</span>}
-                {m.isGuest && !m.isHost && <span className="text-xs text-label-3">Guest</span>}
+                {m.isHost && <span className="ml-auto rounded-full bg-pickle-100 px-2.5 py-0.5 text-xs font-bold text-pickle-800">Host</span>}
+                {m.isGuest && !m.isHost && <span className="ml-auto text-xs text-label-3">Guest</span>}
               </motion.li>
             ))}
           </AnimatePresence>
         </ul>
         <div className="mt-6 space-y-2">
-          <Button variant="secondary" className="w-full" aria-pressed={isReady} onClick={toggleReady} loading={changingReady} disabled={editing}>
-            {isReady ? 'Mark not ready' : 'Mark ready'}
-          </Button>
           {derived.isHost ? (
             <>
-              <Button size="lg" className="w-full" onClick={start} loading={starting} disabled={!canStart || editing || changingReady}>
+              <Button size="lg" className="w-full" onClick={start} loading={starting}>
                 Start swiping
               </Button>
-              {!canStart && <p className="text-center text-xs text-label-3">{startHint}</p>}
-              {!editing && <Button variant="ghost" className="w-full" onClick={() => setEditing(true)}>Edit filters</Button>}
+              <p className="text-center text-xs text-label-3">
+                {room.members.length < 2
+                  ? 'Waiting for friends to join. You can also start solo to try it out.'
+                  : 'Friends can still jump in after you start.'}
+              </p>
             </>
           ) : (
             <p className="flex items-center justify-center gap-2 rounded-2xl bg-pickle-50 py-4 font-semibold text-pickle-800" role="status">
@@ -141,7 +123,6 @@ export default function Lobby({ room, me, derived, act }) {
           )}
         </div>
       </Card>
-      {derived.isHost && editing && <LobbyFilters room={room} act={act} onClose={() => setEditing(false)} />}
       <Theatres room={room} className="md:col-span-2" />
     </div>
   );

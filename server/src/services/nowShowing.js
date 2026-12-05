@@ -82,7 +82,7 @@ async function fetchMonth(year, monthIndex) {
     titles: rows.map((r) => r.page).join('|'),
     prop: 'pageimages|description|extracts',
     piprop: 'thumbnail',
-    pilicense: 'free',
+    pilicense: 'any', // film posters are non-free images; without this Wikipedia leaves them out
     pithumbsize: '600',
     exintro: '1',
     explaintext: '1',

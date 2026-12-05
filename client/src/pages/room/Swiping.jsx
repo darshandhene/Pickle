@@ -1,23 +1,23 @@
 import SwipeDeck from '../../components/SwipeDeck.jsx';
 import { Avatar } from '../../components/ui.jsx';
 
-export function GroupProgress({ room }) {
-  const { finished, total } = room.progress;
+export function GroupProgress({ room, me }) {
+  const done = room.members.filter((m) => m.finished).length;
   return (
     <div className="flex items-center justify-center gap-3" role="status" aria-live="polite">
       <div className="flex -space-x-2" aria-hidden="true">
         {room.members.slice(0, 6).map((m) => (
-          <Avatar key={m.id} name={m.nickname} avatar={m.avatar} size="sm" />
+          <Avatar key={m.id} name={m.nickname} avatar={m.avatar} done={m.finished} size="sm" />
         ))}
       </div>
       <p className="text-sm font-semibold text-label-2">
-        {finished} of {total} {total === 1 ? 'person' : 'friends'} finished
+        {done} of {room.members.length} {room.members.length === 1 ? 'person' : 'friends'} done swiping
       </p>
     </div>
   );
 }
 
-export default function Swiping({ room, derived, swipe, undo }) {
+export default function Swiping({ room, me, derived, swipe, undo }) {
   const { remaining, deckTotal } = derived;
   const position = deckTotal - remaining.length + 1;
   return (
@@ -37,7 +37,7 @@ export default function Swiping({ room, derived, swipe, undo }) {
           {position}/{deckTotal}
         </span>
       </div>
-      <GroupProgress room={room} />
+      <GroupProgress room={room} me={me} />
       <SwipeDeck
         cards={remaining}
         total={deckTotal}

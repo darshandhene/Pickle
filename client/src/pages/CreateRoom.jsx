@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Button, Card, ErrorBox } from '../components/ui.jsx';
+import { Button, Card, Chip, ErrorBox, Segmented } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { api, assetUrl, store } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { CATEGORY } from '../lib/constants.js';
-import DiscoveryCredits from '../components/DiscoveryCredits.jsx';
-import GooglePlacesPreview from './create/GooglePlacesPreview.jsx';
+import AreaPicker from '../components/AreaPicker.jsx';
+import { CATEGORY, CUISINES, DIETARY } from '../lib/constants.js';
 import { MovieBasics, MovieFinal } from './create/MovieSteps.jsx';
-import { RestaurantBasics, RestaurantFinal } from './create/RestaurantSteps.jsx';
 
 const KM_PER_MI = 1.609344;
 
@@ -43,7 +41,7 @@ function defaultsFrom(prefs = {}) {
       dietary: prefs.dietary || [],
       openNow: false,
     },
-    movies: { mode: 'in', services: [], genre: '', language: '', minRating: 0, era: 'any', area: 'champaign', from: [], lat: null, lng: null, radiusKm: 16 },
+    movies: { mode: 'in', services: [], genre: '', minRating: 0, era: 'any', area: 'champaign', from: [], lat: null, lng: null, radiusKm: 16 },
   };
 }
 
@@ -58,7 +56,7 @@ function usePreview(category, filters, enabled) {
     const mine = ++ticket.current;
     setPreview((p) => ({ ...p, loading: true }));
     const t = setTimeout(() => {
-      api('/api/discovery/preview', { method: 'POST', body: { category, filters } })
+      api('/api/rooms/preview', { method: 'POST', body: { category, filters } })
         .then((r) => mine === ticket.current && setPreview({ loading: false, ...empty, ...r }))
         .catch(() => mine === ticket.current && setPreview({ loading: false, ...empty }));
     }, 350);
@@ -162,6 +160,8 @@ export default function CreateRoom() {
   };
 
   const usingSample = health && health.data[category] === 'sample';
+  const radiusMi = Math.round(f.radiusKm / KM_PER_MI) || 1;
+  const toggleDiet = (v) => set({ dietary: f.dietary.includes(v) ? f.dietary.filter((x) => x !== v) : [...f.dietary, v] });
   const needsPlaces = step >= 1 && f.area === 'middle' && f.from.length < 2 && (category === 'restaurants' || f.mode === 'out');
   const blocked = (step >= 1 && preview.count === 0) || needsPlaces;
 
@@ -297,7 +297,35 @@ export default function CreateRoom() {
             {step === 1 && (
               <Card className="space-y-6">
                 {category === 'restaurants' ? (
-                  <RestaurantBasics f={f} set={set} onError={setError} />
+                  <>
+                    <AreaPicker f={f} set={set} onError={setError} tuneRadius />
+                    <div className="space-y-2">
+                      <label htmlFor="radius" className="flex items-baseline justify-between text-sm font-semibold text-ink/80">
+                        <span>Distance</span>
+                        <span className="font-normal text-label-2">
+                          Within {radiusMi} mile{radiusMi === 1 ? '' : 's'}
+                        </span>
+                      </label>
+                      <input
+                        id="radius"
+                        type="range"
+                        min={1}
+                        max={10}
+                        value={radiusMi}
+                        onChange={(e) => set({ radiusKm: Number(e.target.value) * KM_PER_MI })}
+                        className="w-full accent-pickle-600"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <p className="text-sm font-semibold text-ink/80">Budget per person, up to</p>
+                      <Segmented
+                        label="Maximum price"
+                        value={f.priceMax}
+                        onChange={(v) => set({ priceMax: v })}
+                        options={[1, 2, 3, 4].map((n) => ({ value: n, label: '$'.repeat(n) }))}
+                      />
+                    </div>
+                  </>
                 ) : (
                   <MovieBasics f={f} set={set} onError={setError} />
                 )}
@@ -307,7 +335,43 @@ export default function CreateRoom() {
             {step === 2 && (
               <Card className="space-y-6">
                 {category === 'restaurants' ? (
-                  <RestaurantFinal f={f} set={set} />
+                  <>
+                    <fieldset className="space-y-3">
+                      <legend className="text-sm font-semibold text-ink/80">Cuisine</legend>
+                      <div className="flex flex-wrap gap-2">
+                        <Chip selected={!f.cuisine} onClick={() => set({ cuisine: '' })}>
+                          Anything
+                        </Chip>
+                        {CUISINES.map((c) => (
+                          <Chip key={c} selected={f.cuisine === c} onClick={() => set({ cuisine: c })}>
+                            {c}
+                          </Chip>
+                        ))}
+                      </div>
+                    </fieldset>
+                    <fieldset className="space-y-3">
+                      <legend className="text-sm font-semibold text-ink/80">Dietary needs (everyone’s)</legend>
+                      <div className="flex flex-wrap gap-2">
+                        {DIETARY.map((d) => (
+                          <Chip key={d.value} selected={f.dietary.includes(d.value)} onClick={() => toggleDiet(d.value)}>
+                            {d.label}
+                          </Chip>
+                        ))}
+                      </div>
+                    </fieldset>
+                    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
+                      <span>
+                        <span className="block text-sm font-semibold text-ink/80">Open now</span>
+                        <span className="block text-xs text-label-3">Only places serving right now</span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={f.openNow}
+                        onChange={(e) => set({ openNow: e.target.checked })}
+                        className="h-5 w-5 accent-pickle-600"
+                      />
+                    </label>
+                  </>
                 ) : (
                   <MovieFinal f={f} set={set} preview={preview} />
                 )}
@@ -319,9 +383,17 @@ export default function CreateRoom() {
         {step >= 1 && preview.notice && (
           <p className="rounded-xl bg-amber-400/10 px-4 py-3 text-sm text-amber-200 ring-1 ring-amber-400/25">{preview.notice}</p>
         )}
-        {step >= 1 && (preview.source && <DiscoveryCredits source={preview.source} theatres={Boolean(preview.theatres.length)} />)}
-        {step >= 1 && category === 'restaurants' && health?.googlePlacesPreview && (
-          <GooglePlacesPreview key={JSON.stringify(f)} filters={f} />
+        {step >= 1 && category === 'restaurants' && preview.source === 'google' && (
+          <p className="text-xs text-label-3">Places, ratings and photos from Google Maps.</p>
+        )}
+        {step >= 1 && category === 'restaurants' && preview.source === 'openstreetmap' && (
+          <p className="text-xs text-label-3">
+            Real places from{' '}
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-ink">
+              © OpenStreetMap contributors
+            </a>
+            . Photos come from each restaurant’s own website; places without one show their cuisine.
+          </p>
         )}
         <ErrorBox>{error}</ErrorBox>
 

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Button, Card, ErrorBox, PageSpinner, buttonClass } from '../../components/ui.jsx';
 import Icon from '../../components/Icon.jsx';
-import DiscoveryCredits from '../../components/DiscoveryCredits.jsx';
 import { CATEGORY } from '../../lib/constants.js';
 import ConfirmDialog from '../../components/ConfirmDialog.jsx';
 import { useRoom } from './useRoom.js';
@@ -15,10 +14,6 @@ import Match from './Match.jsx';
 
 export default function RoomPage() {
   const code = useParams().code.toUpperCase();
-  return <RoomView key={code} code={code} />;
-}
-
-function RoomView({ code }) {
   const r = useRoom(code);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const status = r.room?.status;
@@ -28,7 +23,7 @@ function RoomView({ code }) {
     if (status) window.scrollTo({ top: 0 });
   }, [status, code]);
 
-  if (r.error && !r.room) {
+  if (r.error) {
     return (
       <div className="mx-auto max-w-md space-y-4 pt-10 text-center">
         <ErrorBox>{r.error}</ErrorBox>
@@ -42,7 +37,7 @@ function RoomView({ code }) {
 
   const { room } = r;
   const props = { ...r, code };
-  const canLeave = ['lobby', 'swiping', 'tiebreak'].includes(room.status);
+  const canLeave = ['lobby', 'swiping'].includes(room.status);
 
   let view;
   if (room.status === 'lobby') view = <Lobby {...props} />;
@@ -96,7 +91,6 @@ function RoomView({ code }) {
         <p className="rounded-xl bg-amber-400/10 px-4 py-2 text-sm text-amber-200 ring-1 ring-amber-400/25">{room.notice}</p>
       )}
       {view}
-      <DiscoveryCredits source={room.source} theatres={Boolean(room.theatres.length)} />
       <ConfirmDialog
         open={confirmLeave}
         title="Leave this room?"
