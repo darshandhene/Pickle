@@ -1,0 +1,237 @@
+@import "tailwindcss";
+
+@theme {
+  /* Cinematic palette, from the Pickle prototype: warm near-black, light type, amber accent. */
+  --color-canvas: #14110f;
+  --color-surface: #1f1b17;
+  --color-surface-2: #2a241f;
+  --color-paper: #f4eee6;
+  --color-ink: #f4eee6;
+  --color-line: rgb(255 255 255 / 0.14);
+  --color-sage: #a3aa91;
+  --color-wine: #6d2924;
+  /* Accent scale (kept under the old "pickle" name so every screen picks it up). */
+  --color-pickle-50: #241d17;
+  --color-pickle-100: #33281f;
+  --color-pickle-200: #4d3a29;
+  --color-pickle-300: #7a5a3a;
+  --color-pickle-400: #b9864f;
+  --color-pickle-500: #d9a063;
+  --color-pickle-600: #d9a063;
+  --color-pickle-700: #e6b685;
+  --color-pickle-800: #efcba3;
+  --color-pickle-900: #f6e0c4;
+  /* Secondary text: both stay readable (4.5:1+) on the canvas and on cards. */
+  --color-label-2: #c4bbb0;
+  --color-label-3: #9c9388;
+
+/* Apple-style text sizes: footnote 13, subhead 15, body 17. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.385;
+  --text-xs--letter-spacing: 0.005em;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.34;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.47;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.25;
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Cormorant Garamond", ui-serif, Georgia, serif;
+  --font-accent: "Playfair Display", ui-serif, Georgia, serif;
+  --font-label: "Jost Variable", ui-sans-serif, system-ui, sans-serif;
+
+  /* Stronger curves than the CSS defaults. `ease-out` / `ease-in-out` utilities use these. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+html {
+  color-scheme: dark;
+}
+
+::selection {
+  background: rgb(217 160 99 / 0.35);
+}
+
+body {
+  @apply bg-canvas text-base text-ink antialiased;
+  font-optical-sizing: auto;
+  -webkit-tap-highlight-color: transparent;
+  /* Decorative effects (confetti) may fly past the edge without adding a sideways scrollbar. */
+  overflow-x: clip;
+}
+
+/* Headlines: Cormorant Garamond (luxe). Italic accents switch to Playfair Display (editorial). */
+h1,
+h2 {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+h1 i,
+h2 i,
+.font-serif i {
+  font-family: var(--font-accent);
+  font-style: italic;
+  font-weight: 400;
+  /* Playfair runs larger than Cormorant; scale it so the two sit on the same visual size. */
+  font-size: 0.86em;
+  letter-spacing: -0.02em;
+}
+h3 {
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
+}
+
+/* Small spaced capitals used above headlines, as in the prototype. */
+.eyebrow {
+  font-family: var(--font-label);
+  font-size: 0.72rem;
+  font-weight: 450;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+/* Fine film grain over everything, very faint. */
+.noise {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+}
+
+/* Photo panel: image slowly drifts closer on hover. */
+.photo-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--bg) center / cover;
+  transition: transform 1.2s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.5s ease;
+}
+.photo-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.74));
+}
+/* Split hero: each photo fades out toward the middle, so the two meet in shared shadow, not at a hard line. */
+@media (min-width: 48rem) {
+  .photo-panel--left::after {
+    -webkit-mask-image: linear-gradient(90deg, #000 55%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 55%, transparent 100%);
+  }
+  .photo-panel--right::after {
+    -webkit-mask-image: linear-gradient(270deg, #000 55%, transparent 100%);
+    mask-image: linear-gradient(270deg, #000 55%, transparent 100%);
+  }
+}
+@media (hover: hover) {
+  .photo-panel:hover::after {
+    transform: scale(1.04);
+    filter: saturate(1.15);
+  }
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-pickle-500);
+  outline-offset: 2px;
+}
+
+/* Header material: translucent, content scrolls underneath, soft edge instead of a hard rule. */
+.material-bar {
+  background: color-mix(in srgb, var(--color-canvas) 66%, transparent);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+/* Modal dialog: rises in from slightly below, fades out a little faster than it came. */
+dialog.sheet {
+  opacity: 0;
+  transform: translateY(8px) scale(0.97);
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 160ms var(--ease-out),
+    overlay 160ms allow-discrete,
+    display 160ms allow-discrete;
+}
+dialog.sheet[open] {
+  opacity: 1;
+  transform: none;
+  transition-duration: 240ms;
+}
+@starting-style {
+  dialog.sheet[open] {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+dialog.sheet::backdrop {
+  background: rgb(8 7 6 / 0);
+  backdrop-filter: blur(0);
+  transition:
+    background 200ms var(--ease-out),
+    backdrop-filter 200ms var(--ease-out),
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
+}
+dialog.sheet[open]::backdrop {
+  background: rgb(8 7 6 / 0.72);
+  backdrop-filter: blur(12px);
+}
+@starting-style {
+  dialog.sheet[open]::backdrop {
+    background: rgb(8 7 6 / 0);
+    backdrop-filter: blur(0);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .material-bar {
+    background: var(--color-canvas);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .material-bar {
+    background: var(--color-canvas);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Keep gentle fades, drop movement. */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  dialog.sheet,
+  dialog.sheet[open] {
+    transform: none;
+  }
+  .photo-panel::after {
+    transition: none;
+  }
+}
+

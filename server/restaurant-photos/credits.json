@@ -1,0 +1,638 @@
+{
+  "etc-coffeehouse": {
+    "name": "Etc. Coffeehouse",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "caffe-paradiso": {
+    "name": "Caffe Paradiso",
+    "website": "https://caffeparadiso.wordpress.com/",
+    "image": "https://caffeparadiso.wordpress.com/wp-content/uploads/2011/10/zoe20at20counter_the217.jpg",
+    "saved": "caffe-paradiso.jpg"
+  },
+  "the-red-herring": {
+    "name": "The Red Herring",
+    "website": "https://www.channingmurray.org/the-red-herring",
+    "image": "https://static.wixstatic.com/media/df6513_a6861cadcbd148d68060a601cce73968%7Emv2.jpg/v1/fit/w_2500,h_1330,al_c/df6513_a6861cadcbd148d68060a601cce73968%7Emv2.jpg",
+    "saved": "the-red-herring.jpg"
+  },
+  "the-himalayan-chimney": {
+    "name": "The Himalayan Chimney",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "golden-harbor": {
+    "name": "Golden Harbor",
+    "website": "https://www.goldenharboronline.com/",
+    "image": "https://d15z892a5np5w4.cloudfront.net/production/golden-harbor-champaign-il-4/images/b886e69d6d5be2a422/mobile-bg.jpg",
+    "saved": "golden-harbor.jpg"
+  },
+  "tastee-freez": {
+    "name": "Tastee Freez",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "bangkok-thai-restaurant-pho-911": {
+    "name": "Bangkok Thai Restaurant & Pho 911",
+    "website": "https://bangkokthairestaurantpho911.shop/",
+    "image": "https://static.menujoys.com/1258-mejoyphoto-1.jpg",
+    "saved": "bangkok-thai-restaurant-pho-911.jpg"
+  },
+  "burrito-king": {
+    "name": "Burrito King",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "rosatis-pizza": {
+    "name": "Rosati's Pizza",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "aroma-garden": {
+    "name": "Aroma Garden",
+    "website": "https://www.aromagardenus.com/",
+    "image": "https://static.wixstatic.com/media/b1cbcf_2d06ca2902aa47549f45974a2bd74844%7Emv2.png/v1/fit/w_2500,h_1330,al_c/b1cbcf_2d06ca2902aa47549f45974a2bd74844%7Emv2.png",
+    "saved": "aroma-garden.png"
+  },
+  "flying-monkey-cafe": {
+    "name": "Flying Monkey Café",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "sun-singer": {
+    "name": "Sun Singer",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "the-daily-byte": {
+    "name": "The Daily Byte",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "green-jade": {
+    "name": "Green Jade",
+    "website": "http://greenjadechampaign.com/",
+    "image": "https://images.eatermenu.com/banners/Chinese/banner1.jpg",
+    "saved": "green-jade.jpg"
+  },
+  "sushi-siam": {
+    "name": "Sushi Siam",
+    "website": "https://www.sushisiam.net/",
+    "image": "https://res.cloudinary.com/targetable/image/upload/f_auto,q_auto,c_fill,w_1200,h_630,g_auto/Customers/sushi-siam/site/sushi-siam-share-card",
+    "saved": "sushi-siam.jpg"
+  },
+  "parlor-doughnuts": {
+    "name": "Parlor Doughnuts",
+    "website": "https://www.parlordoughnuts.com/shops/champaign-il",
+    "image": "https://static.wixstatic.com/media/47610e_d486f685e36c48b7aff50c2628242924~mv2.jpeg/v1/fill/w_5712,h_4284,al_c,q_90/parlor-doughnuts-champaign-il.jpeg",
+    "saved": "parlor-doughnuts.jpg"
+  },
+  "lazy-daisy-diner-cafe": {
+    "name": "Lazy Daisy Diner & Cafe",
+    "website": "https://lazydaisydiner.com/cafe-menu/",
+    "image": "https://lazydaisydiner.com/wp-content/uploads/2025/09/P1058436-scaled.jpg",
+    "saved": "lazy-daisy-diner-cafe.jpg"
+  },
+  "jurassic-grill": {
+    "name": "Jurassic Grill",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "19th-hole-bar-grill": {
+    "name": "19th Hole Bar & Grill",
+    "website": "https://www.willowpondgolf.com/restaurant/",
+    "image": "https://www.willowpondgolf.com/wp-content/uploads/sites/9533/2025/01/11665490_1102267653120854_1259262518546495729_n.jpg",
+    "saved": "19th-hole-bar-grill.jpg"
+  },
+  "royal-bbq": {
+    "name": "Royal BBQ",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "sinclaires-coffee": {
+    "name": "Sinclaire's Coffee",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "ion-grove-cafe": {
+    "name": "Ion Grove Café",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "hopscotch-bakery-market": {
+    "name": "Hopscotch Bakery + Market",
+    "website": "https://hopscotchmarket.com/",
+    "image": "http://static1.squarespace.com/static/54a9df61e4b0243cdd581e1b/t/5f160138c13cc15c0c73a91e/1595277627169/Hopscotch-121.jpg?format=1500w",
+    "saved": "hopscotch-bakery-market.webp"
+  },
+  "oozu-ramen-bar": {
+    "name": "Oozu Ramen Bar",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "bibibop-asian-grill": {
+    "name": "Bibibop Asian Grill",
+    "website": "https://www.bibibop.com/locations/bibibop-champaign-il-prospect-ave/",
+    "image": "https://www.bibibop.com/wp-content/uploads/2026/11/bibibop-champaign-il-prospect-avenue-storefront.jpg",
+    "saved": "bibibop-asian-grill.jpg"
+  },
+  "star-karaoke": {
+    "name": "Star Karaoke",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "northern-cuisine": {
+    "name": "Northern Cuisine",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "briks-pizzeria": {
+    "name": "Briks Pizzeria",
+    "website": "https://brikspizzeria.com/",
+    "image": "https://brikspizzeria.com/wp-content/uploads/2025/04/IMG_7165.png",
+    "saved": "briks-pizzeria.png"
+  },
+  "hickory-river-smokehouse": {
+    "name": "Hickory River Smokehouse",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "sticky-rice": {
+    "name": "Sticky Rice",
+    "website": "https://stickyricechampaign.com/",
+    "image": "https://img1.wsimg.com/isteam/ip/8863b4d2-493e-41bc-b452-8cce05fe67f1/49311997_1928963320556709_8510965957496143872_.jpg",
+    "saved": "sticky-rice.jpg"
+  },
+  "wood-n-hog-bbq": {
+    "name": "Wood N' Hog BBQ",
+    "website": "https://woodnhogbarbecue.com/",
+    "image": "https://img1.wsimg.com/isteam/ip/35407c6d-246e-43b7-99a5-24569b69bd30/storefront.jpg",
+    "saved": "wood-n-hog-bbq.jpg"
+  },
+  "greenhouse-cafe": {
+    "name": "Greenhouse Cafe",
+    "website": "https://allerton.illinois.edu/greenhouse-cafe/",
+    "image": "https://allerton.illinois.edu/wp-content/uploads/2026/07/cafe-header.jpg",
+    "saved": "greenhouse-cafe.jpg"
+  },
+  "lanxang-thai-lao-cuisine": {
+    "name": "Lanxang Thai-Lao Cuisine",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "kinos-coffee": {
+    "name": "Kino's Coffee",
+    "website": "https://www.kinos.coffee/",
+    "image": "https://www.kinos.coffee/uploads/b/531f2830-0b9f-11ee-8850-817f4483b960/November%20Monthly%20Drinks%20-%20Good_Mjc1ND.png",
+    "saved": "kinos-coffee.png"
+  },
+  "modern-family-dinners": {
+    "name": "Modern Family Dinners",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "choong-man-chicken": {
+    "name": "Choong Man Chicken",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "chili-bistro": {
+    "name": "Chili Bistro",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "farrens-at-the-inman": {
+    "name": "Farren's at the Inman",
+    "website": "https://www.farrensattheinman.com/",
+    "image": "https://static.wixstatic.com/media/6e7fa7_f2916a133a5446fca7381532b430f1d8~mv2.jpg/v1/fill/w_2048,h_1152,al_c/6e7fa7_f2916a133a5446fca7381532b430f1d8~mv2.jpg",
+    "saved": "farrens-at-the-inman.jpg"
+  },
+  "baxters-grille": {
+    "name": "Baxters Grille",
+    "website": "https://baxtersgrille.com/",
+    "image": "https://baxtersgrille.com/wp-content/uploads/2022/07/20210614_160552-scaled-1-1024x768.jpg",
+    "saved": "baxters-grille.jpg"
+  },
+  "movoc-china-malatang": {
+    "name": "MOVOC China Malatang",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "cafe-sababa": {
+    "name": "Cafe Sababa",
+    "website": "https://www.illinihillel.org/cafesababa",
+    "image": "https://static.wixstatic.com/media/89a011_06154a957e5a480da6b6df8171b58a5c~mv2.jpg/v1/fill/w_825,h_636,q_90,enc_avif,quality_auto/89a011_06154a957e5a480da6b6df8171b58a5c~mv2.jpg",
+    "saved": "cafe-sababa.jpg"
+  },
+  "casa-del-mar": {
+    "name": "Casa del Mar",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "oishi-hibachi-steak-house": {
+    "name": "Oishi Hibachi Steak House",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "mariscos-los-reyes": {
+    "name": "Mariscos Los Reyes",
+    "website": "https://mariscoslosreyes.com/",
+    "image": "https://mariscoslosreyes.com/assets/img/hero/hero-bg.jpg",
+    "saved": "mariscos-los-reyes.jpg"
+  },
+  "pekara-bakery-bistro": {
+    "name": "Pekara Bakery & Bistro",
+    "website": "https://www.pekarabistro.com/",
+    "image": "https://www.pekarabistro.com/uploads/b/ac1fb440-377b-11ec-a200-1d6246c1b4ba/Pekara-breakfast%20spread.jpg",
+    "saved": "pekara-bakery-bistro.jpg"
+  },
+  "fiesta-cafe": {
+    "name": "Fiesta Cafe",
+    "website": "http://www.fiestacafe.com/",
+    "image": "https://img1.wsimg.com/isteam/ip/65365e62-b922-4aea-9afb-f714aa693826/IMG_3872.JPG",
+    "saved": "fiesta-cafe.jpg"
+  },
+  "the-ribeye": {
+    "name": "The Ribeye",
+    "website": "https://www.theribeyerestaurant.org/",
+    "image": "https://le-cdn.hibuwebsites.com/1833bff958dc4280b7dc111d24fcd521/dms3rep/multi/opt/The-Ribeye-home-c7800a94-1920w.jpg",
+    "saved": "the-ribeye.jpg"
+  },
+  "three-ravens": {
+    "name": "Three Ravens",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "3r2": {
+    "name": "3R²",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "art-mart": {
+    "name": "Art Mart",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "breaking-taco": {
+    "name": "Breaking Taco",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "sooie-bros": {
+    "name": "Sooie Bros.",
+    "website": "https://www.sooiebrosbbq.com/",
+    "image": "https://irp.cdn-website.com/8c1881bb/dms3rep/multi/opt/sooie+open+graph-a360f005-1920w.png",
+    "saved": "sooie-bros.png"
+  },
+  "dim-sum-house": {
+    "name": "Dim Sum House",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "watsons-shack-and-rail": {
+    "name": "Watson's Shack and Rail",
+    "website": "https://www.watsonschicken.com/",
+    "image": "http://static1.squarespace.com/static/5faae45cf877175a51267735/t/5fdf934b91828d0f5d5e2397/1608221997183/IMG04412-squashed.jpg?format=1500w",
+    "saved": "watsons-shack-and-rail.webp"
+  },
+  "hamilton-walkers": {
+    "name": "Hamilton Walker's",
+    "website": "https://www.hamiltonwalkers.com/",
+    "image": "http://static1.squarespace.com/static/5f3adeab18a1ca3b120c1286/t/5f627c89f27f15316323c5d4/1600289938737/20200808_164313+%282%29.jpg?format=1500w",
+    "saved": "hamilton-walkers.webp"
+  },
+  "kohinoor": {
+    "name": "Kohinoor",
+    "website": "https://www.kohinoorchampaign.com/",
+    "image": "https://irp.cdn-website.com/ccb7a27bcb5d4b81a2208a4f45f0144c/dms3rep/multi/opt/Kohinnor+Recognition+on+Far+And+Wide-1920w.JPG",
+    "saved": "kohinoor.jpg"
+  },
+  "the-wheelhouse": {
+    "name": "The Wheelhouse",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "otts-drive-in": {
+    "name": "Ott's Drive In",
+    "website": "https://otts0841.s4shops.com/",
+    "image": "https://images.unsplash.com/photo-1513185158878-8d8c2a2a3da3?crop=entropy&cs=tinysrgb&fit=max&fm=webp&ixid=M3wzMDE3NzV8MHwxfHNlYXJjaHwxNnx8T1RUJTJCYnVyZ2VyfGVufDB8fHx8MTcyNTk4MzY0M3ww&ixlib=rb-4.0.3&q=50&w=1080",
+    "saved": "otts-drive-in.webp"
+  },
+  "asian-bowl-express": {
+    "name": "Asian Bowl Express",
+    "rejectedAll": "logo or not a photo of the place"
+  },
+  "los-hidalguenses-taqueria-mariscos": {
+    "name": "Los Hidalguenses Taqueria & Mariscos",
+    "website": "https://www.loshidalguensestaqueriamariscos.com/",
+    "image": "https://primary.jwwb.nl/public/q/a/i/temp-hrbylzfxgdrufsyxlfks/comida-food-truck-high.jpg?enable-io=true&enable=upscale&fit=bounds&width=1200",
+    "saved": "los-hidalguenses-taqueria-mariscos.jpg"
+  },
+  "caprae": {
+    "name": "Caprae",
+    "website": "https://www.prairiefruits.com/caprae-restaurant",
+    "image": "https://static.wixstatic.com/media/3f1e58_ccb19cebac624fc1a65073663d92c156~mv2.jpg/v1/fill/w_2500,h_3333,al_c/3f1e58_ccb19cebac624fc1a65073663d92c156~mv2.jpg",
+    "saved": "caprae.jpg"
+  },
+  "kickapoo-adventures-bar-grill": {
+    "name": "Kickapoo Adventures Bar & Grill",
+    "website": "https://kickapooadventures.com/bar-grill/",
+    "image": "https://kickapooadventures.com/wp-content/uploads/2024/11/Kickapoo_Adventures2-1-1024x600.png",
+    "saved": "kickapoo-adventures-bar-grill.png"
+  },
+  "mia-zas": {
+    "name": "Mia Za's",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "siam-terrace": {
+    "name": "Siam Terrace",
+    "website": "https://www.siamterrace.com/index.php",
+    "image": "https://www.siamterrace.com/templates/youbistro/images/slides/slide1.jpg",
+    "saved": "siam-terrace.jpg"
+  },
+  "ko-fusion": {
+    "name": "Ko-Fusion",
+    "website": "https://www.kofusion.com/",
+    "image": "https://www.kofusion.com/wp-content/uploads/2021/09/Entry.jpg",
+    "saved": "ko-fusion.jpg"
+  },
+  "basil-thai": {
+    "name": "Basil Thai",
+    "website": "https://www.tsthel-restaurant.dev/",
+    "image": "https://www.tsthel-restaurant.dev/_next/image?url=%2Fbasil_thai_graphic_background.jpg&w=3840&q=75",
+    "saved": "basil-thai.jpg"
+  },
+  "beckman-cafe": {
+    "name": "Beckman Cafe",
+    "website": "https://beckman.illinois.edu/cafe",
+    "image": "https://beckman.illinois.edu/images/default-source/news/teds-cafe-storefront-with-bookshelves.jpg?Status=Master&sfvrsn=fe476ce4_2",
+    "saved": "beckman-cafe.jpg"
+  },
+  "kaja": {
+    "name": "Kaja",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "cracked-on-green": {
+    "name": "Cracked on Green",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "big-grove-tavern": {
+    "name": "Big Grove Tavern",
+    "website": "https://www.biggrovetavern.com/",
+    "image": "https://images.squarespace-cdn.com/content/v1/63b741d9d8807a49bc532828/359a4c17-75ee-439b-a966-cf256cc74600/patio+summer+night.jpg?format=2500w",
+    "saved": "big-grove-tavern.webp"
+  },
+  "sushi-man": {
+    "name": "Sushi Man",
+    "website": "https://sushimanchampaign2.com",
+    "image": "https://static.wixstatic.com/media/f60687_d8afa0b3838d48f4a0f6dedde57874fa~mv2.jpg/v1/fit/w_960,h_1280,q_90,enc_avif,quality_auto/f60687_d8afa0b3838d48f4a0f6dedde57874fa~mv2.jpg",
+    "saved": "sushi-man.jpg"
+  },
+  "atomic-wings": {
+    "name": "Atomic Wings",
+    "website": "https://www.atomicwings.com/locations/champaign-il",
+    "image": "https://cdn.prod.website-files.com/64888789d6b75626f3ba5b5b/64932bf75830bc68b2443094_Group%2037%202.webp",
+    "saved": "atomic-wings.webp"
+  },
+  "the-library-cafe": {
+    "name": "The Library Café",
+    "website": "https://champaign.org/visit/cafe",
+    "image": "https://champaign.nyc3.digitaloceanspaces.com/images/patio_umbrellas_776x427.png",
+    "saved": "the-library-cafe.png"
+  },
+  "maize": {
+    "name": "Maize",
+    "website": "https://www.maizemexicangrill.com/",
+    "image": "https://images.squarespace-cdn.com/content/v1/62cdbbb7554aad6e9a3d5760/16309f2e-8679-4431-a903-d1c61bd00e80/IMG02019.jpg",
+    "saved": "maize.webp"
+  },
+  "patricios-pizza": {
+    "name": "Patricio’s Pizza",
+    "website": "https://www.patriciospizzaurbana.com",
+    "image": "https://slice-menu-assets-prod.imgix.net/production/0fa3509a-f3e1-44ff-bfaf-d06a5e02d926/1791394143_c005dfc3de?auto=compress,format&fit=crop&crop=center&ar=3:1&h=600",
+    "saved": "patricios-pizza.jpg"
+  },
+  "mia-zas-express": {
+    "name": "Mia Za’s Express",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "intermezzo-cafe": {
+    "name": "Intermezzo Cafe",
+    "website": "https://krannertcenter.com/your-visit/food-drink",
+    "image": "https://krannertcenter.com/sites/krannertcenter.com/files/mezzolunch.jpg",
+    "saved": "intermezzo-cafe.jpg"
+  },
+  "naya-indian-cuisine": {
+    "name": "Naya Indian Cuisine",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "bakelab": {
+    "name": "BakeLab",
+    "website": "https://www.bakelab.coffee/",
+    "image": "https://images.squarespace-cdn.com/content/v1/62fab917534de26966a19541/f7b154c0-de48-4613-a7a2-b1926877c7fa/cu+restaurant+week+combos-00133+%282%29.jpg?format=2500w",
+    "saved": "bakelab.webp"
+  },
+  "paris-super-crepes": {
+    "name": "Paris Super Crepes",
+    "website": "https://www.parissupercrepesuiuc.com/",
+    "image": "https://irp.cdn-website.com/228fe99c/dms3rep/multi/opt/b6996f_d27aa68c2ba540ff93078a547872f8ad-mv2-1152w.jpg",
+    "saved": "paris-super-crepes.jpg"
+  },
+  "pho-noodle-station": {
+    "name": "Pho Noodle Station",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "jupiters-at-the-crossing": {
+    "name": "Jupiter's at the Crossing",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "baldarottas-porketta-sicilian-sausage": {
+    "name": "Baldarotta’s Porketta & Sicilian Sausage",
+    "website": "https://www.baldarottas.com/sandwichshop",
+    "image": "https://images.squarespace-cdn.com/content/v1/59544bea46c3c4a781c4351f/1606181159733-SKPL56HZYNJR5TZ5DK5H/20201114_152840.jpg",
+    "saved": "baldarottas-porketta-sicilian-sausage.webp"
+  },
+  "yummy-future-original": {
+    "name": "Yummy Future Original",
+    "website": "https://yummy-future.com/",
+    "image": "https://yummy-future.com/assets-matcha-house/drink-strawberry-matcha-duo.webp",
+    "saved": "yummy-future-original.webp"
+  },
+  "la-mixteca": {
+    "name": "La Mixteca",
+    "website": "https://lamixtecarestaurantil.com/",
+    "image": "https://d2gqo3h0psesgi.cloudfront.net/auto/la-mixteca-restaurant-638rszmx-food1.jpg",
+    "saved": "la-mixteca.jpg"
+  },
+  "yummy-future-matcha-house": {
+    "name": "Yummy Future Matcha House",
+    "website": "https://www.yummy-future.com",
+    "image": "https://yummy-future.com/assets-matcha-house/drink-strawberry-matcha-duo.webp",
+    "saved": "yummy-future-matcha-house.webp"
+  },
+  "kajiken": {
+    "name": "Kajiken",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "good-judys-espresso-bagel-bar": {
+    "name": "Good Judy's Espresso & Bagel Bar",
+    "website": "https://www.goodjudyscu.com/",
+    "image": "https://static.wixstatic.com/media/087237_8f64177c4e084951b1f2c05a642da602~mv2.jpg/v1/fill/w_2500,h_1666,al_c/087237_8f64177c4e084951b1f2c05a642da602~mv2.jpg",
+    "saved": "good-judys-espresso-bagel-bar.jpg"
+  },
+  "el-toro": {
+    "name": "El Toro",
+    "website": "https://www.eltororestaurante.com/",
+    "image": "https://images.squarespace-cdn.com/content/v1/56de0ae4cf80a1045be5e3da/1457392851047-NBXWOD6UDD8VT3S4SIG1/ElToro.PS.0216-59.jpg",
+    "saved": "el-toro.webp"
+  },
+  "mahomet-family-restaurant": {
+    "name": "Mahomet Family Restaurant",
+    "website": "https://mahometfamilyrestaurant.com",
+    "image": "https://images.squarespace-cdn.com/content/v1/585daba4f7e0ab0e6ac7b22c/1482722926434-OFS7OP3UERQ0TFO5ZG4Y/_MG_1456.jpg",
+    "saved": "mahomet-family-restaurant.webp"
+  },
+  "casa-margaritas": {
+    "name": "Casa Margaritas",
+    "website": "https://www.casamargaritachampaign.com/",
+    "image": "https://images.squarespace-cdn.com/content/v1/65dcf5098f0edc2a7f59d6c8/cd930545-b3cf-4e3a-9f43-eec0d1d221d7/Casa+Margarita+Online+Ordering+Image.jpg?format=2500w",
+    "saved": "casa-margaritas.webp"
+  },
+  "el-rancho-grande-ii": {
+    "name": "El Rancho Grande II",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "jupiters-pizzeria-billiards": {
+    "name": "Jupiter's Pizzeria & Billiards",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "stango-zambian-cuisine": {
+    "name": "Stango Zambian Cuisine",
+    "website": "https://www.stangocu.com/",
+    "image": "https://www.stangocu.com/site-images/main-combo.jpg",
+    "saved": "stango-zambian-cuisine.jpg"
+  },
+  "china-king": {
+    "name": "China King",
+    "website": "https://www.chinakingchampaignil.com/",
+    "image": "https://imagedelivery.net/9lr8zq_Jvl7h6OFWqEi9IA/e122a480-dce9-482d-6c53-eb60e5c17e00/public",
+    "saved": "china-king.jpg"
+  },
+  "watsons-shack-rail": {
+    "name": "Watson’s Shack & Rail",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "regal-pig-pizza-grinders": {
+    "name": "Regal Pig Pizza & Grinders",
+    "website": "https://www.regalpig.com/",
+    "image": "https://images.squarespace-cdn.com/content/v1/69879bf6b200d1614dadbaaf/eb5834a2-d315-438b-a4c9-400207f29b1b/regal-pig-urbana-champaign-yard-on-broadway-food-hall-pizza-pesto-chicken-9.jpg?format=2500w",
+    "saved": "regal-pig-pizza-grinders.webp"
+  },
+  "i-c-u-clucka": {
+    "name": "I.C.U Clucka",
+    "website": "https://www.icuclucka.site/",
+    "image": "https://images.squarespace-cdn.com/content/v1/689f730e4b65fe03e21a5f9b/50d4cc99-63c9-4bd9-8360-e6cfd881d3f1/image000004%281%29.png?format=2500w",
+    "saved": "i-c-u-clucka.webp"
+  },
+  "vinnys": {
+    "name": "Vinny's",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "yatai": {
+    "name": "Yatai",
+    "website": "https://www.yatai-restaurant.com/",
+    "image": "https://static.wixstatic.com/media/79d116_a905a5e2e4a0401d837a231a5c5990ef~mv2.jpg/v1/fit/w_960,h_960,q_90,enc_avif,quality_auto/79d116_a905a5e2e4a0401d837a231a5c5990ef~mv2.jpg",
+    "saved": "yatai.jpg"
+  },
+  "bakelab-patisserie": {
+    "name": "BakeLab Patisserie",
+    "website": "https://www.bakelab.coffee/",
+    "image": "https://images.squarespace-cdn.com/content/v1/62fab917534de26966a19541/f7b154c0-de48-4613-a7a2-b1926877c7fa/cu+restaurant+week+combos-00133+%282%29.jpg?format=2500w",
+    "saved": "bakelab-patisserie.webp"
+  },
+  "the-scratching-post": {
+    "name": "The Scratching Post",
+    "website": "https://scratchingpostcu.com/",
+    "image": "https://scratchingpostcu.com/wp-content/uploads/2022/10/The-Scratching-Post-Cat-Cafe-regal-stare-pink-background.jpg",
+    "saved": "the-scratching-post.jpg"
+  },
+  "the-space": {
+    "name": "The Space",
+    "website": "https://thespacecu.com/",
+    "image": "https://thespacecu.com/cdn/shop/files/2024.03.02_UniqueRest.SmallBuis.-TheSpace_J.Hoeck-11-1200x801.jpg?v=1765471662&width=1200",
+    "saved": "the-space.jpg"
+  },
+  "y-thai-eatery": {
+    "name": "Y-Thai Eatery",
+    "website": "https://www.universityymca.org/what-we-offer/y-thai-eatery",
+    "image": "https://cdn.prod.website-files.com/644ff8ff7599b873d3961922/64b499c24afccad410337506_y-thai.jpeg",
+    "saved": "y-thai-eatery.jpg"
+  },
+  "napolis-italian-restaurant": {
+    "name": "Napoli's Italian Restaurant",
+    "website": "https://www.napolisitalianchampaign.com/",
+    "image": "https://slicelife.imgix.net/109006/photos/original/app-heroes12_(1).jpg?crop=focalpoint&fp-x=0.75&fp-y=0.5&auto=compress%2Cformat&fit=crop&w=1920&h=888",
+    "saved": "napolis-italian-restaurant.jpg"
+  },
+  "the-bread-company": {
+    "name": "The Bread Company",
+    "website": "https://thebread.co/",
+    "image": "https://images.squarespace-cdn.com/content/v1/5602fea4e4b07fa7f3439e91/1453152672155-16778RDYIC8GECVAFSOA/IMG_4574.jpg",
+    "saved": "the-bread-company.webp"
+  },
+  "las-palmas-mexican-grill": {
+    "name": "Las Palmas Mexican Grill",
+    "website": "https://www.laspalmaschampaign.com/",
+    "image": "https://images.squarespace-cdn.com/content/v1/6856102e8ee01805100681dc/aab18792-cf77-4210-9e86-9b82c7a9eb55/Cover+Photo.jpg?format=2500w",
+    "saved": "las-palmas-mexican-grill.webp"
+  },
+  "silvercreek": {
+    "name": "Silvercreek",
+    "website": "https://www.silvercreekrestaurant.com/",
+    "image": "https://images.squarespace-cdn.com/content/v1/624b503b062888539cd68293/1649102921808-HTTUC1KQZTNDDHLWYXDL/Stocksy_comp_461838.jpg?format=2500w",
+    "saved": "silvercreek.webp"
+  },
+  "encanto-restaurant-and-bar": {
+    "name": "Encanto Restaurant and Bar",
+    "website": "https://www.encantourbana.com/",
+    "image": "https://cdn.prod.website-files.com/67f1d95347a8caf77cd04bb1%2F67ff10610341ad85d48e32e9_Home%20Page-poster-00001.jpg",
+    "saved": "encanto-restaurant-and-bar.jpg"
+  },
+  "yo-yos-coffee-bar": {
+    "name": "Yo Yo's Coffee & Bar",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "las-marias-mexican-restaurant": {
+    "name": "Las Marias Mexican Restaurant",
+    "website": "https://lasmariasauthenticmexicanrestaurante.com/",
+    "image": "https://du9m0k402rjmo.cloudfront.net/images/P_16011/f6165670-a41c-4bdf-921f-d28f6416d087.jpg",
+    "saved": "las-marias-mexican-restaurant.jpg"
+  },
+  "tasty-tart": {
+    "name": "Tasty Tart",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "project-47": {
+    "name": "Project 47",
+    "website": "https://www.project47smokehouse.com/",
+    "image": "https://images.getbento.com/accounts/92f326673e29bb9b1bc54f66383d3756/mediausers/custom_fields_galleries/images/8C46NBGbTs2AORJBnuy3_Bottles_6.jpg?fit=max&w=1800&auto=format,compress",
+    "saved": "project-47.jpg"
+  },
+  "chophouse-on-main": {
+    "name": "Chophouse on Main",
+    "website": "https://www.chophouseonmain.com/",
+    "image": "https://images.squarespace-cdn.com/content/v1/6a5fe8f4c3d2fa1d5492eebb/2dd1a244-8664-42b3-9167-661a6c0e3953/duck-breast.jpeg?format=2500w",
+    "saved": "chophouse-on-main.webp"
+  },
+  "nando-milano": {
+    "name": "Nando Milano",
+    "website": "https://www.nandomilanochampaign.com/",
+    "image": "https://www.nandomilanochampaign.com/wp-content/uploads/2017/02/nando-collage-768x768.jpg",
+    "saved": "nando-milano.jpg"
+  },
+  "forage-kitchen": {
+    "name": "Forage Kitchen",
+    "website": "https://www.eatforage.com/locations/champaign-il",
+    "image": "https://cdn.prod.website-files.com/64347bbfdaef58df7127535e/64347bbfdaef5898f12753cd_Forage_IG_01_525x525.jpg",
+    "saved": "forage-kitchen.jpg"
+  },
+  "merry-anns-diner": {
+    "name": "Merry Ann's Diner",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "padanos-pizza": {
+    "name": "Padanos Pizza",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "lil-porgys-bar-b-q": {
+    "name": "Li'l Porgy's Bar-B-Q",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  },
+  "filippos-pizza": {
+    "name": "Filippo's Pizza",
+    "website": "https://www.filipposofmahomet.com/",
+    "image": "https://yzqjw.com/filipposofmahomet/imgs/sd/161348.jpg",
+    "saved": "filippos-pizza.jpg"
+  },
+  "toro-loco": {
+    "name": "Toro Loco",
+    "website": "https://www.eltororestaurante.com/",
+    "image": "https://images.squarespace-cdn.com/content/v1/56de0ae4cf80a1045be5e3da/1457392851047-NBXWOD6UDD8VT3S4SIG1/ElToro.PS.0216-59.jpg",
+    "saved": "toro-loco.webp"
+  },
+  "blue-ethiopian-cuisine-cafe": {
+    "name": "Blue Ethiopian Cuisine & Cafe",
+    "rejectedAll": "checked by hand: no usable photo on the website"
+  }
+}
