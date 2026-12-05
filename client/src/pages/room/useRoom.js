@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import { SOCKET_URL, api, store } from '../../lib/api.js';
@@ -13,96 +13,133 @@ export function useRoom(code) {
   const navigate = useNavigate();
   const toast = useToast();
   const [room, setRoom] = useState(null);
-  const [me, setMe] = useState(null);
+  const [privateSnapshot, setPrivateSnapshot] = useState(null);
+  const me = privateSnapshot?.me ?? null;
   const [error, setError] = useState('');
   const [pending, setPending] = useState([]);
-  const [connected, setConnected] = useState(true);
-  const seq = useRef(0);
-  const applied = useRef(0);
+  const [connected, setConnected] = useState(false);
 
-  const apply = useCallback((res, mySeq) => {
-    if (res.room) setRoom(res.room);
-    if (res.me && mySeq >= applied.current) {
-      applied.current = mySeq;
-      setMe(res.me);
-    }
-  }, []);
+  const rejoin = useCallback(() => {
+    store.clearRoomToken(code);
+    navigate(`/join/${code}`, { replace: true });
+  }, [code, navigate]);
 
-  // Initial load
+  const applyRoom = useCallback((snapshot) => {
+    if (snapshot?.code !== code) return;
+    setRoom((current) => !current || snapshot.revision >= current.revision ? snapshot : current);
+  }, [code]);
+
+  const apply = useCallback(({ room: snapshot, me: member }) => {
+    applyRoom(snapshot);
+    if (!member || snapshot?.code !== code) return;
+    setPrivateSnapshot((current) =>
+      !current || snapshot.revision >= current.revision ? { revision: snapshot.revision, me: member } : current,
+    );
+  }, [applyRoom, code]);
+
+  const refresh = useCallback(async () => {
+    const response = await api(`/api/rooms/${code}`, { room: code }).catch(() => null);
+    if (!response) return;
+    if (response.me) apply(response);
+    else rejoin();
+  }, [code, apply, rejoin]);
+
+  // REST is also usable while Socket.IO is reconnecting.
   useEffect(() => {
     let cancelled = false;
-    setRoom(null);
-    setMe(null);
-    setPending([]);
-    setError('');
     api(`/api/rooms/${code}`, { room: code })
       .then((res) => {
         if (cancelled) return;
-        if (!res.me) {
-          navigate(`/join/${code}`, { replace: true });
-          return;
-        }
-        apply(res, ++seq.current);
+        if (res.me) apply(res);
+        else rejoin();
       })
       .catch((err) => !cancelled && setError(err.message));
     return () => {
       cancelled = true;
     };
-  }, [code, navigate, apply]);
+  }, [code, apply, rejoin]);
 
-  // Live updates
+  const joinNextRound = useCallback(async (next) => {
+    try {
+      if (!store.roomToken(next)) {
+        const res = await api(`/api/rooms/${next}/join`, {
+          method: 'POST',
+          room: code,
+          body: { nickname: store.nickname() || undefined },
+        });
+        store.setRoomToken(next, res.roomToken);
+      }
+      navigate(`/room/${next}`);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }, [code, navigate, toast]);
+
   useEffect(() => {
     const token = store.roomToken(code);
     if (!token) return undefined;
+
     const socket = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
-    const subscribe = () =>
-      socket.emit('room:subscribe', { code, token }, (ack) => {
-        if (ack?.ok) {
+    let stopped = false;
+    let retry;
+    const subscribe = () => {
+      socket.timeout(5000).emit('room:subscribe', { code, token }, (err, ack) => {
+        if (stopped || !socket.connected) return;
+        if (ack?.rejoin) {
+          rejoin();
+        } else if (!err && ack?.ok) {
+          apply(ack);
           setConnected(true);
-          setRoom(ack.room);
+          setError('');
+        } else {
+          retry = setTimeout(subscribe, 1000);
         }
       });
+    };
     socket.on('connect', subscribe);
-    socket.on('disconnect', () => setConnected(false));
-    socket.on('room:state', (state) => state.code === code && setRoom(state));
-    socket.on('room:rematch', async ({ code: next }) => {
-      try {
-        if (!store.roomToken(next)) {
-          const res = await api(`/api/rooms/${next}/join`, { method: 'POST', body: { nickname: store.nickname() || undefined } });
-          store.setRoomToken(next, res.roomToken);
-        }
-        toast('New round! Same group, fresh deck.');
-        navigate(`/room/${next}`);
-      } catch {
-        navigate(`/join/${next}`);
-      }
+    socket.on('disconnect', () => {
+      clearTimeout(retry);
+      setConnected(false);
+    });
+    socket.on('room:state', applyRoom);
+    socket.on('room:left', (event) => {
+      if (event.code !== code) return;
+      store.clearRoomToken(code);
+      navigate('/', { replace: true });
+    });
+    socket.on('room:rematch', ({ code: next }) => {
+      if (!stopped) void joinNextRound(next);
     });
     return () => {
+      stopped = true;
+      clearTimeout(retry);
+      socket.removeAllListeners();
       socket.disconnect();
     };
-  }, [code, navigate, toast]);
+  }, [code, navigate, apply, applyRoom, rejoin, joinNextRound]);
 
   const act = useCallback(
     async (path, body) => {
-      const mySeq = ++seq.current;
       try {
         const res = await api(`/api/rooms/${code}${path}`, { method: 'POST', body, room: code });
-        apply(res, mySeq);
+        apply(res);
         return res;
       } catch (err) {
         toast(err.message, 'error');
-        // Resync in case we were out of date.
-        api(`/api/rooms/${code}`, { room: code }).then((r) => apply(r, ++seq.current)).catch(() => {});
+        void refresh();
         return null;
       }
     },
-    [code, apply, toast],
+    [code, apply, toast, refresh],
   );
 
-  const refresh = useCallback(() => {
-    const mySeq = ++seq.current;
-    return api(`/api/rooms/${code}`, { room: code }).then((r) => apply(r, mySeq)).catch(() => {});
-  }, [code, apply]);
+  const rematch = useCallback(async (mode) => {
+    const res = await act('/rematch', { mode });
+    if (res) {
+      store.setRoomToken(res.room.code, res.roomToken);
+      navigate(`/room/${res.room.code}`);
+    }
+  }, [act, navigate]);
 
   const swipe = useCallback(
     async (option, value) => {
@@ -132,9 +169,10 @@ export function useRoom(code) {
   }, [room, me, pending]);
 
   const leave = useCallback(async () => {
-    await act('/leave');
-    store.clearRoomToken(code);
-    navigate('/');
+    if (await act('/leave')) {
+      store.clearRoomToken(code);
+      navigate('/', { replace: true });
+    }
   }, [act, code, navigate]);
 
   // Undo says what it gave back, so people know a spent Super Like or Veto is theirs again.
@@ -145,5 +183,5 @@ export function useRoom(code) {
     toast(last === 'veto' ? 'Undone. Your Veto is back.' : last === 'super' ? 'Undone. Your Super Like is back.' : 'Swipe undone.');
   }, [act, me, toast]);
 
-  return { room, me, error, connected, derived, act, swipe, undo, leave, refresh };
+  return { room, me, error, connected, derived, act, swipe, undo, leave, refresh, rematch, joinNextRound };
 }

@@ -1,5 +1,6 @@
+import { config } from '../config.js';
 // Real restaurants near the group, from OpenStreetMap through the free Overpass
-// API (no key). Used when no Google Places key is set. OpenStreetMap has names,
+// API (no key). OpenStreetMap has names,
 // cuisines, addresses, opening hours, websites and diet tags, but no ratings,
 // prices or photos, so cards use a photo of the cuisine instead.
 
@@ -18,12 +19,23 @@ function townOf(el) {
   // No town on the map: keep it only if it's in town and open to the public
   // (not a student dining hall or a stadium food stand).
   if (/dining hall/i.test(el.tags.name)) return null;
-  if (haversineKm(el.lat, el.lon, STADIUM.lat, STADIUM.lng) < 0.25) return null;
-  if (!(el.lat > 40.04 && el.lat < 40.18 && el.lon > -88.32 && el.lon < -88.15)) return null;
-  if (el.lat < 40.075) return 'savoy';
-  return el.lon < -88.229 ? 'champaign' : 'urbana'; // Wright Street is the city line
+  const lat = el.lat ?? el.center?.lat;
+  const lng = el.lon ?? el.center?.lon;
+  if (!(lat > 40.04 && lat < 40.18 && lng > -88.32 && lng < -88.15)) return null;
+  if (haversineKm(lat, lng, STADIUM.lat, STADIUM.lng) < 0.25) return null;
+  if (lat < 40.075) return 'savoy';
+  return lng < -88.229 ? 'champaign' : 'urbana'; // Wright Street is the city line
 }
-const CU_PLACES = SNAPSHOT.elements.filter((el) => (el.town = townOf(el)));
+
+function localPlaces(elements) {
+  return elements.flatMap((element) => {
+    if (!element.tags?.name) return [];
+    const town = townOf(element);
+    return town ? [{ ...element, town }] : [];
+  });
+}
+
+const CU_PLACES = localPlaces(SNAPSHOT.elements);
 
 const UA = 'PickleClassDemo/1.0 (university class project)';
 const SERVERS = [
@@ -189,13 +201,13 @@ async function overpass(query) {
 /** Every named restaurant, cafe and local fast-food spot around a point (cached, one request at a time). */
 function placesAround(lat, lng, radiusKm) {
   const c = SNAPSHOT.center;
-  if (haversineKm(lat, lng, c.lat, c.lng) + radiusKm <= SNAPSHOT.radiusKm) return Promise.resolve(CU_PLACES);
+  if (config.discoveryOffline || haversineKm(lat, lng, c.lat, c.lng) + radiusKm <= SNAPSHOT.radiusKm) return Promise.resolve(CU_PLACES);
   const r = RADII_KM.find((x) => x >= radiusKm) || RADII_KM.at(-1);
   const key = `${lat.toFixed(3)},${lng.toFixed(3)},${r}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.data;
   const data = (queue = queue.catch(() => {}).then(() =>
-    overpass(`[out:json][timeout:25];nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["name"](around:${r * 1000},${lat},${lng});out center tags 2000;`),
+    overpass(`[out:json][timeout:25];nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["name"](around:${r * 1000},${lat},${lng});out center tags 2000;`).then(localPlaces),
   ));
   cache.set(key, { at: Date.now(), data });
   data.catch(() => cache.delete(key));

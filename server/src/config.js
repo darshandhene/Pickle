@@ -16,6 +16,7 @@ export const config = {
     .map((s) => s.trim())
     .filter(Boolean),
   googlePlacesKey: process.env.GOOGLE_PLACES_API_KEY || '',
+  discoveryOffline: process.env.DISCOVERY_OFFLINE === 'true',
   tmdbKey: process.env.TMDB_API_KEY || '',
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
   serveClient: process.env.SERVE_CLIENT === 'true',
