@@ -3,19 +3,19 @@ import { api, store } from './api.js';
 
 const AuthContext = createContext(null);
 
-export function AuthProvider({ children }) {
+export function AuthProvider({ children, backendReady }) {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(!store.userToken());
 
   useEffect(() => {
-    if (!store.userToken()) return;
+    if (!backendReady || !store.userToken()) return;
     api('/api/users/me')
       .then(({ user: u }) => setUser(u))
       .catch((err) => {
         if (err.status === 401) store.setUserToken(null);
       })
       .finally(() => setReady(true));
-  }, []);
+  }, [backendReady]);
 
   const startSession = useCallback(({ token, user: u }) => {
     store.setUserToken(token);

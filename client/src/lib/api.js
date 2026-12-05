@@ -5,6 +5,15 @@ export const SOCKET_URL = BASE || undefined;
 /** Images proxied by our API (Google photos) need the API origin in production. */
 export const assetUrl = (url) => (url && url.startsWith('/api/') ? `${BASE}${url}` : url);
 
+export async function checkBackendHealth(signal) {
+  const response = await fetch(`${BASE}/api/health`, {
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+    signal,
+  });
+  return response.ok && (await response.json())?.ok === true;
+}
+
 const USER_KEY = 'pickle.token';
 const ROOMS_KEY = 'pickle.rooms';
 const NICK_KEY = 'pickle.nickname';

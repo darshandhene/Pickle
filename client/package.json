@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:readiness": "node --test scripts/backend-ready.test.js"
   },
   "dependencies": {
     "@fontsource-variable/jost": "^5.3.0",

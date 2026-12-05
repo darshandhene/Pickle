@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
+import BackendRoutes from './components/BackendRoutes.jsx';
 import { PageSpinner } from './components/ui.jsx';
 import { useAuth } from './lib/auth.jsx';
 import Home from './pages/Home.jsx';
@@ -19,19 +20,21 @@ function RequireUser({ children }) {
   return children;
 }
 
-export default function App() {
+export default function App({ backend, retryBackend }) {
   return (
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Home />} />
-        <Route path="login" element={<AuthPage mode="login" />} />
-        <Route path="register" element={<AuthPage mode="register" />} />
-        <Route path="new" element={<RequireUser><CreateRoom /></RequireUser>} />
-        <Route path="join" element={<Join />} />
-        <Route path="join/:code" element={<Join />} />
-        <Route path="room/:code" element={<RoomPage />} />
-        <Route path="history" element={<RequireUser><History /></RequireUser>} />
-        <Route path="profile" element={<RequireUser><Profile /></RequireUser>} />
+        <Route element={<BackendRoutes status={backend} retry={retryBackend} />}>
+          <Route path="login" element={<AuthPage mode="login" />} />
+          <Route path="register" element={<AuthPage mode="register" />} />
+          <Route path="new" element={<RequireUser><CreateRoom /></RequireUser>} />
+          <Route path="join" element={<Join />} />
+          <Route path="join/:code" element={<Join />} />
+          <Route path="room/:code" element={<RoomPage />} />
+          <Route path="history" element={<RequireUser><History /></RequireUser>} />
+          <Route path="profile" element={<RequireUser><Profile /></RequireUser>} />
+        </Route>
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

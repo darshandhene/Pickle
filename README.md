@@ -130,13 +130,18 @@ All room actions identify the member with an `x-room-token` header (returned whe
 
 **Socket.IO:** the client emits `room:subscribe { code, token }`. The acknowledgement returns the shared `room` and the subscriber’s private `me`. The server pushes versioned `room:state` snapshots with aggregate voting progress, and `room:rematch { code }` when the host starts a new round. On explicit leave, all of that member’s active sockets receive `room:left { code }` and stop receiving room updates. All writes go through REST, and every write to a room runs through a per-room queue so simultaneous swipes can't overwrite each other.
 
-## Deploying (Vercel + Render + MongoDB Atlas)
+## Deploying on free hosting
 
-1. **MongoDB Atlas:** create a free cluster and a database user, allow network access (`0.0.0.0/0` for Render) and copy the connection string.
-2. **Render (API):** create a new Web Service from the repo with root directory `server`, build command `npm install` and start command `npm start`. Set `MONGODB_URI`, `JWT_SECRET`, `CLIENT_ORIGIN=https://<your-app>.vercel.app`, `NODE_ENV=production` and any API keys. Socket.IO works on Render with no extra setup.
-3. **Vercel (web):** import the repo with root directory `client` and framework preset Vite. Set `VITE_API_URL=https://<your-api>.onrender.com`. `vercel.json` already rewrites every route to the SPA.
+Use MongoDB Atlas Free for persistence, one Render Free web service for Express and Socket.IO, and Vercel Hobby for the React frontend.
 
-Run a single API instance: room locks and tie-breaker timers live in memory. That's fine for this project, but scaling out would need a Redis adapter and a distributed lock.
+1. **Atlas:** Create a Free cluster and a database user for Pickle. Allow the chosen Render service's outbound IP ranges in Atlas. Store the Atlas connection string in Render as `MONGODB_URI`.
+2. **Render:** Use the repository root so deployment uses the checked-in workspace lockfile. Set the build command to `npm ci --omit=dev`, start command to `npm start`, and health check path to `/api/health`. Set a privately generated `JWT_SECRET`, `NODE_ENV=production`, and `CLIENT_ORIGIN` to your Vercel HTTPS origin. Run one instance because room locks and tie-break timers are in memory.
+3. **Vercel:** Select the Vite preset and `client` as the Root Directory. Enable access to files outside that directory. Use install command `npm ci --prefix ..`, build command `npm run build`, and output directory `dist`. Set `VITE_API_URL` to the Render HTTPS origin before building. The checked-in rewrite supports direct invite URLs.
+4. **Demo data:** Set `DISCOVERY_OFFLINE=true` on Render for the repeatable bundled discovery paths. Provider credentials are used in a separate smoke run with offline mode disabled.
+
+Render Free may sleep after 15 minutes without inbound traffic. The frontend waits for the API to return its readiness JSON and offers a retry if it takes longer than 75 seconds. Test an invite from a fresh browser after the backend sleeps. Open `/api/health` before recording and wait for `{"ok":true}` in the response. See [Render's free service behavior](https://render.com/docs/free).
+
+Run the full flow script against a disposable hosted test database. It creates accounts and rooms. On the submission deployment, manually check a desktop host and mobile guest, invite link and QR, Ready, refresh, both results paths, account favorites, photos, and outbound links.
 
 ## Discovery sources and cache
 
@@ -149,4 +154,3 @@ For provider-contract and MongoDB cache tests, run `MONGODB_URI=<disposable-loca
 ## Notes
 
 - The fictional restaurant fallback and bundled film catalogue are labeled in the room. In offline mode, remote artwork and external links may still require an internet connection.
-- The free tier of Render sleeps after inactivity, so the first request can take around 30 seconds. Open the app once before recording your demo video.
