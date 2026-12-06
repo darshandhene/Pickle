@@ -45,8 +45,14 @@ assert.match(code, /^[A-Z2-9]{6}$/);
 const host = created.roomToken;
 const roomAction = (roomCode, path, roomToken, body) =>
   call('POST', `/api/rooms/${roomCode}/${path}`, { roomToken, body });
-const ready = (roomCode, roomToken, value = true) => roomAction(roomCode, 'ready', roomToken, { ready: value });
+const rawReady = (roomCode, roomToken, value = true) => roomAction(roomCode, 'ready', roomToken, { ready: value });
+// Everyone must vote (here: Anything) before they can mark ready.
+const ready = async (roomCode, roomToken, value = true) => {
+  if (value === true) await roomAction(roomCode, 'pick', roomToken, { pick: '' });
+  return rawReady(roomCode, roomToken, value);
+};
 assert.equal(created.room.members[0].ready, false);
+assert.equal((await rawReady(code, host)).status, 409, 'cannot mark ready before voting');
 assert.equal((await ready(code, host)).status, 200);
 assert.equal((await roomAction(code, 'start', host)).status, 409);
 let deck = created.room.options;

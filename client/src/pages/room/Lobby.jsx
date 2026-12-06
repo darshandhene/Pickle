@@ -21,6 +21,8 @@ export default function Lobby({ room, me, derived, act }) {
   const [changingReady, setChangingReady] = useState(false);
   const [editing, setEditing] = useState(room.needsFilterEdit && derived.isHost);
   const isReady = room.members.find((member) => member.id === me.id)?.ready ?? false;
+  const hasVoted = me.pick != null; // '' (Anything) counts as a vote
+  const voteWord = room.category === 'restaurants' ? 'cuisine' : 'genre';
   const canStart = !room.needsFilterEdit && room.members.length >= 2 && room.members.length <= 8 && room.members.every((member) => member.ready);
   let startHint = 'Everyone must be ready to start.';
   if (room.needsFilterEdit) startHint = 'Save the new filters before starting.';
@@ -123,9 +125,12 @@ export default function Lobby({ room, me, derived, act }) {
           </AnimatePresence>
         </ul>
         <div className="mt-6 space-y-2">
-          <Button variant="secondary" className="w-full" aria-pressed={isReady} onClick={toggleReady} loading={changingReady} disabled={editing}>
+          <Button variant="secondary" className="w-full" aria-pressed={isReady} onClick={toggleReady} loading={changingReady} disabled={editing || (!isReady && !hasVoted)}>
             {isReady ? 'Mark not ready' : 'Mark ready'}
           </Button>
+          {!hasVoted && (
+            <p className="text-center text-xs font-semibold text-label-2">Vote for a {voteWord} first, then you can mark ready.</p>
+          )}
           {derived.isHost ? (
             <>
               <Button size="lg" className="w-full" onClick={start} loading={starting} disabled={!canStart || editing || changingReady}>

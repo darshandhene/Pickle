@@ -198,6 +198,9 @@ router.post('/:code/ready', async (req, res) => {
     if (room.status !== 'lobby') throw httpError(409, 'Ready status can only change in the lobby.');
     const { ready } = req.body || {};
     if (typeof ready !== 'boolean') throw httpError(400, 'Ready must be true or false.');
+    if (ready && member.pick == null) {
+      throw httpError(409, `Vote for a ${room.category === 'restaurants' ? 'cuisine' : 'genre'} before you mark ready.`);
+    }
     member.ready = ready;
     await commit(req, res, room, member);
   });
@@ -216,6 +219,7 @@ router.post('/:code/pick', async (req, res) => {
       throw httpError(400, `Pick one of the ${room.category === 'restaurants' ? 'cuisines' : 'genres'}.`);
     }
     member.pick = pick;
+    if (pick === null) member.ready = false; // taking your vote back un-readies you
     await commit(req, res, room, member);
   });
 });
