@@ -18,17 +18,19 @@ export function ServiceTile({ id, selected, onClick }) {
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className={`relative grid h-24 place-items-center overflow-hidden rounded-2xl transition-[transform,box-shadow,opacity] duration-150 ease-out active:scale-[0.97] sm:h-28 ${
-        selected ? 'ring-2 ring-pickle-500 ring-offset-2 ring-offset-canvas' : 'opacity-80 ring-1 ring-white/10 hover:opacity-100'
-      }`}
-      style={{ background: s.bg }}
+      className={`cinema-service cinema-service--${id}`}
     >
-      <span aria-hidden="true" className="text-2xl sm:text-3xl" style={{ color: s.fg, fontFamily: 'var(--font-sans)', ...s.style }}>
-        {s.word}
+      <span aria-hidden="true" style={s.style}>
+        {id === 'appletv' ? 'Apple TV+' : s.word}
+        {id === 'prime' && (
+          <svg className="cinema-smile" viewBox="0 0 64 12" fill="currentColor">
+            <path d="M1 1Q28 14 58 2Q31 22 1 1M51 2Q60 -2 63 1Q64 6 58 11L60 3Z" />
+          </svg>
+        )}
       </span>
       <span className="sr-only">{s.label}</span>
       {selected && (
-        <span className="absolute top-2 right-2 grid h-6 w-6 place-items-center rounded-full bg-pickle-500 text-xs text-canvas" aria-hidden="true">
+        <span className="cinema-check" aria-hidden="true">
           ✓
         </span>
       )}

@@ -16,9 +16,11 @@ function filterObject(value) {
 export async function previewDiscovery(req, res) {
   const { category, filters } = req.body || {};
   if (!['restaurants', 'movies'].includes(category)) throw httpError(400, 'Choose Restaurants or Movies.');
-  const { options, source, notice, theatres, theatresNear } = await buildDeck(category, sanitizeFilters(category, filterObject(filters)));
+  const { options, total, source, notice, theatres, theatresNear } = await buildDeck(category, sanitizeFilters(category, filterObject(filters)));
   res.json({
     count: options.length,
+    // How many fit in all; the deck itself is capped (count).
+    total: Math.max(total ?? options.length, options.length),
     source,
     notice: notice || '',
     theatresNear: theatresNear || null,

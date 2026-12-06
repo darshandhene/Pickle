@@ -10,9 +10,9 @@ export function RestaurantBasics({ f, set, onError }) {
     <>
       <AreaPicker f={f} set={set} onError={onError} tuneRadius />
       <div className="space-y-2">
-        <label htmlFor="radius" className="flex items-baseline justify-between text-sm font-semibold text-ink/80">
+        <label htmlFor="radius" className="field-label flex items-baseline justify-between">
           <span>Distance</span>
-          <span className="font-normal text-label-2">
+          <span className="field-value">
             Within {radiusMi} mile{radiusMi === 1 ? '' : 's'}
           </span>
         </label>
@@ -27,7 +27,7 @@ export function RestaurantBasics({ f, set, onError }) {
         />
       </div>
       <div className="space-y-2">
-        <p className="text-sm font-semibold text-ink/80">Budget per person, up to</p>
+        <p className="field-label">Budget per person, up to</p>
         <Segmented
           label="Maximum price"
           value={f.priceMax}
@@ -50,7 +50,7 @@ export function RestaurantFinal({ f, set }) {
         Cuisine is decided together: everyone in the room, you included, votes on it in the lobby.
       </p>
       <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold text-ink/80">Dietary needs (everyone’s)</legend>
+        <legend className="field-label">Dietary needs (everyone’s)</legend>
         <div className="flex flex-wrap gap-2">
           {DIETARY.map((d) => (
             <Chip key={d.value} selected={f.dietary.includes(d.value)} onClick={() => toggleDiet(d.value)}>
@@ -61,8 +61,8 @@ export function RestaurantFinal({ f, set }) {
       </fieldset>
       <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
         <span>
-          <span className="block text-sm font-semibold text-ink/80">Open now</span>
-          <span className="block text-xs text-label-3">Only places serving right now</span>
+          <span className="field-label block">Open now</span>
+          <span className="mt-0.5 block text-[0.8125rem] text-label-3">Only places serving right now</span>
         </span>
         <input
           type="checkbox"

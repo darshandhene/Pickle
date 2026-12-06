@@ -298,7 +298,8 @@ async function osmDeck(filters) {
     const options = shuffle(
       [...all.filter((o) => o.ownPhoto), ...all.filter((o) => !o.ownPhoto)].slice(0, DECK_SIZE).map(({ ownPhoto, ...o }) => o),
     );
-    return { options, source: 'openstreetmap' };
+    // total: every place that fits, not just the deck, so the create screen can show a live count.
+    return { options, total: all.length, source: 'openstreetmap' };
   } catch (err) {
     console.warn('[deck] OpenStreetMap restaurants failed, using sample data:', err.message);
     return {

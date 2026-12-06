@@ -1,155 +1,234 @@
 import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { Avatar, Button, Card } from '../../components/ui.jsx';
-import { CATEGORY } from '../../lib/constants.js';
+import { Avatar } from '../../components/ui.jsx';
+import { GENRES } from '../../lib/constants.js';
 import { joinUrl } from '../../lib/format.js';
 import { useToast } from '../../lib/toast.jsx';
-import Icon from '../../components/Icon.jsx';
 import Theatres from '../../components/Theatres.jsx';
 import LobbyFilters from './LobbyFilters.jsx';
-import LobbyPick from './LobbyPick.jsx';
+import './lobby-design.css';
 
-const LOBBY_PHOTO = {
-  restaurants: 'https://images.unsplash.com/photo-1516211697506-8360dbcfe9a4?auto=format&fit=crop&w=1400&q=80',
-  movies: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=1400&q=80',
-};
+/*
+ * The lobby, built to the team's PickleLobby.html design: an invite strip, then the
+ * cuisine (or genre) vote at two-thirds width and "Who's here" at one-third.
+ */
+
+// Restaurants: [vote value, label, x, y] — x/y is the dish's centre in lobby-art.jpg.
+const CUISINE_TILES = [
+  ['', 'Anything', 132, 503], ['American', 'American', 372, 503], ['Burgers', 'Burgers', 647, 503], ['Cafe', 'Café', 895, 502],
+  ['Chinese', 'Chinese', 130, 612], ['Indian', 'Indian', 374, 611], ['Italian', 'Italian', 646, 610], ['Japanese', 'Japanese', 893, 609],
+  ['Korean', 'Korean', 130, 720], ['Mediterranean', 'Mediterranean', 374, 720], ['Mexican', 'Mexican', 646, 722], ['Middle Eastern', 'Middle Eastern', 896, 723],
+  ['Pizza', 'Pizza', 129, 832], ['Thai', 'Thai', 373, 831], ['Vegan', 'Vegan', 647, 831], ['Vietnamese', 'Vietnamese', 894, 831],
+];
+// Movies: the design has no genre artwork, so genres use the 3D pictures in public/emoji.
+const GENRE_TILES = [['', 'Anything'], ...GENRES.map((g) => [g, g === 'Science Fiction' ? 'Sci-fi' : g])];
+const slug = (v) => (v === '' ? 'anything' : v.toLowerCase().replace(/\s+/g, '-'));
+
+function Art({ x, y }) {
+  return <span aria-hidden="true" className="pk-art pk-food" style={{ '--x': x, '--y': y }} />;
+}
+
+function Glyph({ name }) {
+  const paths = {
+    copy: (
+      <>
+        <rect x="8" y="3" width="13" height="14" rx="3" />
+        <path d="M15 20v1H6a3 3 0 0 1-3-3V9h2" />
+      </>
+    ),
+    share: <path d="M12 15V2m-5 5 5-5 5 5M6 10H3v11h18V10h-3" />,
+    filters: (
+      <>
+        <path d="M2 5h4m4 0h12M2 12h12m4 0h4M2 19h6m4 0h10" />
+        <circle cx="8" cy="5" r="2" />
+        <circle cx="16" cy="12" r="2" />
+        <circle cx="10" cy="19" r="2" />
+      </>
+    ),
+    check: <path d="m5 12 5 5L20 7" />,
+  };
+  return (
+    <svg aria-hidden="true" width="1.15em" height="1.15em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {paths[name]}
+    </svg>
+  );
+}
 
 export default function Lobby({ room, me, derived, act }) {
   const toast = useToast();
-  const [starting, setStarting] = useState(false);
-  const [changingReady, setChangingReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [voting, setVoting] = useState(null);
   const [editing, setEditing] = useState(room.needsFilterEdit && derived.isHost);
-  const isReady = room.members.find((member) => member.id === me.id)?.ready ?? false;
-  const hasVoted = me.pick != null; // '' (Anything) counts as a vote
-  const voteWord = room.category === 'restaurants' ? 'cuisine' : 'genre';
-  const canStart = !room.needsFilterEdit && room.members.length >= 2 && room.members.length <= 8 && room.members.every((member) => member.ready);
-  let startHint = 'Everyone must be ready to start.';
-  if (room.needsFilterEdit) startHint = 'Save the new filters before starting.';
-  else if (room.members.length < 2) startHint = 'Invite at least one friend to start.';
-  else if (room.members.length > 8) startHint = 'Only eight people can play at once.';
-  const url = joinUrl(room.code);
-  const cat = CATEGORY[room.category];
 
+  const restaurants = room.category === 'restaurants';
+  const people = room.members;
+  const self = people.find((m) => m.id === me.id);
+  const isReady = self?.ready ?? false;
+  const myVote = voting ?? me.pick; // null = not voted, '' = Anything
+  const hasVoted = myVote != null;
+  const readyCount = people.filter((m) => m.ready).length;
+  const votedCount = room.picks?.voted ?? 0;
+  const canStart = !room.needsFilterEdit && people.length >= 2 && people.length <= 8 && people.every((m) => m.ready);
+  const showStart = derived.isHost && canStart;
+  const url = joinUrl(room.code);
+  const tiles = restaurants ? CUISINE_TILES : GENRE_TILES;
+  const labelOf = (v) => tiles.find(([value]) => value === v)?.[1] ?? v;
+  const noun = restaurants ? 'cuisine' : 'genre';
+  const kicker = restaurants ? 'Restaurants' : room.filters?.mode === 'out' ? 'In theatres' : 'Streaming';
+
+  const run = async (fn) => {
+    setBusy(true);
+    await fn();
+    setBusy(false);
+  };
+  const vote = async (value) => {
+    if (voting !== null || value === myVote) return;
+    setVoting(value);
+    await act('/pick', { pick: value });
+    setVoting(null);
+  };
+  const setReady = (ready) => run(() => act('/ready', { ready }));
+  const start = () => run(() => act('/start'));
+
+  const copy = async (text, done) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(done);
+    } catch {
+      toast(text);
+    }
+  };
   const share = async () => {
-    const text = `Help us pick! Join my Pickle room ${room.code}`;
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'Pickle', text, url });
+        await navigator.share({ title: 'Join my Pickle room', text: `Help us pick! Join my Pickle room ${room.code}`, url });
         return;
-      } catch {
-        // cancelled: fall back to copy
+      } catch (error) {
+        if (error?.name === 'AbortError') return;
       }
     }
-    try {
-      await navigator.clipboard.writeText(url);
-      toast('Invite link copied');
-    } catch {
-      toast(`Share this link: ${url}`);
-    }
+    await copy(url, 'Invite link copied');
   };
 
-  const start = async () => {
-    setStarting(true);
-    await act('/start');
-    setStarting(false);
-  };
-
-  const toggleReady = async () => {
-    setChangingReady(true);
-    await act('/ready', { ready: !isReady });
-    setChangingReady(false);
-  };
+  let status;
+  if (!hasVoted) status = `Vote for a ${noun} to get ready.`;
+  else if (showStart) status = 'Everyone is ready.';
+  else if (isReady) status = derived.isHost ? 'Waiting for everyone to get ready.' : 'Waiting for the host to start.';
+  else status = 'You can start swiping once everyone is ready.';
+  let notice = null;
+  if (derived.isHost && room.needsFilterEdit) notice = 'Save the new filters before starting.';
+  else if (derived.isHost && people.length < 2) notice = 'Invite at least one friend to start.';
+  else if (people.length > 8) notice = 'Only eight people can play at once.';
 
   return (
-    <div className="grid gap-6 md:grid-cols-[1fr_1.1fr]">
-      {/* Hero panel: photo backdrop, the room code set large in the serif. */}
-      <section
-        className="photo-panel relative flex min-h-[34rem] flex-col justify-between overflow-hidden rounded-[2rem] p-6 text-white ring-1 ring-line sm:p-8"
-        style={{ '--bg': `url('${LOBBY_PHOTO[room.category] || LOBBY_PHOTO.restaurants}')` }}
-      >
-        <div className="relative z-[2]">
-          <p className="eyebrow opacity-80">
-            Your room is ready · {room.category === 'movies' ? (room.filters?.mode === 'out' ? 'In theatres' : 'Streaming') : cat.label} · {room.options.length} options
-          </p>
-          <h1 className="mt-3 text-4xl">Invite your group</h1>
-          <p
-            className="mt-2 font-serif text-[clamp(4rem,9vw,7rem)] leading-[0.85] tracking-[0.02em] text-pickle-700"
-            aria-label={`Room code ${room.code.split('').join(' ')}`}
-          >
-            {room.code}
-          </p>
-        </div>
-        <div className="relative z-[2] flex flex-wrap items-end justify-between gap-5">
-          <div className="space-y-3">
-            <Button variant="secondary" onClick={share}>
-              <Icon name="share" />
-              Share invite link
-            </Button>
-            <p className="max-w-[16rem] text-xs break-all opacity-70">{url}</p>
+    <div className="pk-lobby">
+      <section className={`pk-invite ${restaurants ? '' : 'pk-invite--movies'}`} aria-label="Invite your group">
+        <div>
+          <div className="pk-kicker">
+            {kicker} · {room.options.length} options
           </div>
-          <div className="rounded-2xl bg-paper p-2.5">
-            <QRCodeSVG value={url} size={132} fgColor="#14110f" bgColor="#f4eee6" aria-label="QR code to join this room" role="img" />
+          <div className="pk-line">
+            Invite your group
+            <button type="button" className="pk-code" aria-label={`Copy room code ${room.code}`} onClick={() => copy(room.code, 'Room code copied')}>
+              {room.code}
+              <Glyph name="copy" />
+            </button>
           </div>
         </div>
+        <button type="button" className="pk-outline" onClick={share}>
+          <Glyph name="share" />
+          Share link
+        </button>
+        <QRCodeSVG className="pk-qr" title="Scan to join the room" value={url} marginSize={4} bgColor="#fffaf1" fgColor="#160f09" />
       </section>
 
-      <Card className={`flex flex-col ${derived.isHost ? '' : 'order-first md:order-none'}`}>
-        <h2 className="text-3xl">
-          Who’s here <span className="text-label-3">({room.members.length})</span>
-        </h2>
-        <ul className="mt-4 flex-1 space-y-2" aria-live="polite">
-          <AnimatePresence initial={false}>
-            {room.members.map((m) => (
-              <motion.li
-                key={m.id}
-                layout
-                initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.15 } }}
-                transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
-                className="flex items-center gap-3 rounded-2xl bg-cream px-3 py-2"
+      <div className="pk-columns">
+        <section className="pk-vote">
+          <div className="pk-between">
+            <h1 id="pk-question">{restaurants ? 'What’s everyone craving?' : 'What’s everyone in the mood for?'}</h1>
+            <span aria-live="polite">
+              {votedCount} of {people.length} voted
+            </span>
+          </div>
+          <p>{isReady ? 'Undo ready to change your vote.' : `Pick one. The top choice decides which ${restaurants ? 'restaurants' : 'movies'} you’ll swipe.`}</p>
+          <div className="pk-grid" role="group" aria-labelledby="pk-question">
+            {tiles.map(([value, label, x, y]) => (
+              <button
+                key={value || 'anything'}
+                type="button"
+                className="pk-tile"
+                aria-pressed={value === myVote}
+                disabled={isReady || busy || voting !== null}
+                onClick={() => vote(value)}
               >
-                <Avatar name={m.nickname} avatar={m.avatar} />
-                <span className="font-semibold">
-                  {m.nickname}
-                  {m.id === me.id && <span className="font-normal text-label-3"> (you)</span>}
-                </span>
-                <span className={`ml-auto whitespace-nowrap text-xs font-semibold ${m.ready ? 'text-pickle-700' : 'text-label-3'}`}>
-                  {m.ready ? 'Ready' : 'Not ready'}
-                </span>
-                {m.isHost && <span className="rounded-full bg-pickle-100 px-2.5 py-0.5 text-xs font-bold text-pickle-800">Host</span>}
-                {m.isGuest && !m.isHost && <span className="text-xs text-label-3">Guest</span>}
-              </motion.li>
+                {restaurants ? <Art x={x} y={y} /> : <img className="pk-pic" src={`/emoji/${slug(value)}.png`} alt="" />}
+                <span>{label}</span>
+                {value === myVote && (
+                  <i>
+                    <Glyph name="check" />
+                  </i>
+                )}
+              </button>
             ))}
-          </AnimatePresence>
-        </ul>
-        <div className="mt-6 space-y-2">
-          <Button variant="secondary" className="w-full" aria-pressed={isReady} onClick={toggleReady} loading={changingReady} disabled={editing || (!isReady && !hasVoted)}>
-            {isReady ? 'Mark not ready' : 'Mark ready'}
-          </Button>
-          {!hasVoted && (
-            <p className="text-center text-xs font-semibold text-label-2">Vote for a {voteWord} first, then you can mark ready.</p>
+          </div>
+        </section>
+
+        <aside className="pk-panel">
+          <div className="pk-between">
+            <h2>Who’s here ({people.length})</h2>
+            <small aria-live="polite">
+              {readyCount} of {people.length} ready
+            </small>
+          </div>
+          <ul>
+            {people.map((m) => (
+              <li key={m.id}>
+                <span className="pk-avatar-wrap">
+                  <Avatar name={m.nickname} avatar={m.avatar} />
+                </span>
+                <span>
+                  {m.nickname}
+                  {m.id === me.id ? ' (you)' : ''}
+                </span>
+                {m.isHost && <b>Host</b>}
+                <small className={m.ready ? 'pk-gold' : ''}>{m.ready ? '✓ Ready' : 'Not ready'}</small>
+              </li>
+            ))}
+          </ul>
+          <div className="pk-between pk-choice">
+            <span>Your vote</span>
+            <strong>{hasVoted ? labelOf(myVote) : `Choose a ${noun}`}</strong>
+          </div>
+          <button
+            type="button"
+            className="pk-action"
+            disabled={!hasVoted || busy || editing}
+            onClick={() => (showStart ? start() : setReady(!isReady))}
+          >
+            {showStart ? 'Start swiping →' : isReady ? 'Undo ready' : 'I’m ready'}
+          </button>
+          <p role="status">{status}</p>
+          {notice && <p className="pk-notice">{notice}</p>}
+          {showStart && (
+            <button type="button" className="pk-undo" onClick={() => setReady(false)} disabled={busy}>
+              Undo ready
+            </button>
           )}
-          {derived.isHost ? (
-            <>
-              <Button size="lg" className="w-full" onClick={start} loading={starting} disabled={!canStart || editing || changingReady}>
-                Start swiping
-              </Button>
-              {!canStart && <p className="text-center text-xs text-label-3">{startHint}</p>}
-              {!editing && <Button variant="ghost" className="w-full" onClick={() => setEditing(true)}>Edit filters</Button>}
-            </>
-          ) : (
-            <p className="flex items-center justify-center gap-2 rounded-2xl bg-pickle-50 py-4 font-semibold text-pickle-800" role="status">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-pickle-500" aria-hidden="true" />
-              Waiting for {room.members.find((m) => m.isHost)?.nickname || 'the host'} to start…
-            </p>
+          {derived.isHost && !editing && (
+            <button type="button" className="pk-edit" onClick={() => setEditing(true)}>
+              <Glyph name="filters" />
+              Edit filters
+            </button>
           )}
+        </aside>
+      </div>
+
+      {derived.isHost && editing && (
+        <div className="mt-6">
+          <LobbyFilters room={room} act={act} onClose={() => setEditing(false)} />
         </div>
-      </Card>
-      <LobbyPick room={room} me={me} act={act} />
-      {derived.isHost && editing && <LobbyFilters room={room} act={act} onClose={() => setEditing(false)} />}
-      <Theatres room={room} className="md:col-span-2" />
+      )}
+      <Theatres room={room} className="mt-6" />
     </div>
   );
 }

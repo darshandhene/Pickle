@@ -1,0 +1,135 @@
+/* Keep the full-width cinema treatment local to the movie wizard. */
+#root:has(.cinema-wizard) .material-bar > div,
+main:has(.cinema-wizard) {
+  width: min(89.5%, 1496px);
+  max-width: none;
+  padding-inline: 0;
+}
+#root:has(.cinema-wizard) .material-bar > div { height: clamp(60px, 4.3vw, 74px); }
+#root:has(.cinema-wizard) .material-bar a[aria-label="Pickle home"] {
+  transform: scale(.84);
+  transform-origin: left;
+}
+#root:has(.cinema-wizard) nav a[href="/new"] { box-shadow: inset 0 0 0 1px #dcb273a6; }
+main:has(.cinema-wizard) { padding-block: clamp(14px, 1.25vw, 21px) 2rem; }
+.cinema-wizard, .cinema-basics {
+  --champagne: linear-gradient(165deg, #fff0be, #e6b55e);
+  --gilt: #f6d38c;
+  color: #fff5e6;
+}
+.cinema-wizard form > *, .cinema-wizard h1 { margin-block: 0; }
+.cinema-wizard form { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(16px, 1.55vw, 26px); }
+.cinema-progress, .cinema-progress li, .cinema-actions { display: flex; align-items: center; }
+.cinema-progress { justify-content: center; font-size: clamp(.95rem, 1.3vw, 1.36rem); }
+.cinema-progress li { color: #c0a28c; gap: .8em; }
+.cinema-progress li + li::before {
+  content: ''; width: clamp(34px, 6.6vw, 115px); height: 1px;
+  margin-inline: .6em; background: #a77f50;
+}
+.cinema-progress li:is(.completed, [aria-current]) { color: #fff6e9; }
+.cinema-progress li span, .cinema-check {
+  display: grid; place-items: center; border-radius: 50%;
+  width: 2em; height: 2em; border: 1px solid currentColor;
+}
+.cinema-progress li.completed span { color: var(--gilt); }
+.cinema-progress li[aria-current] span, .cinema-check {
+  color: #251206; background: var(--champagne); border: 0; font-weight: 650;
+}
+.cinema-wizard h1 {
+  font-size: clamp(2.4rem, 4.58vw, 4.85rem); text-align: center;
+  margin-bottom: clamp(19px, 2vw, 34px); line-height: 1.1;
+}
+.cinema-wizard h1 i { font-family: inherit; font-weight: 500; font-size: 1em; color: var(--gilt); }
+.cinema-wizard h1 + section, .cinema-wizard h1 + div:not(.cinema-basics) {
+  max-width: 52rem; margin-inline: auto;
+}
+.cinema-basics { container-type: inline-size; display: grid; gap: clamp(16px, 1.45vw, 24px); }
+.cinema-basics fieldset { min-width: 0; }
+.cinema-modes, .cinema-grid { display: grid; gap: clamp(8px, .85cqw, 14px); }
+.cinema-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cinema-scene, .cinema-service {
+  position: relative; isolation: isolate; overflow: hidden; color: inherit;
+  border-radius: clamp(14px, 1.9cqw, 28px); background: #251411;
+}
+.cinema-scene {
+  display: flex; flex-direction: column; justify-content: end; align-items: start;
+  padding: 2.35cqw; height: clamp(185px, min(26.5cqw, 43svh), 400px);
+  text-align: left; text-shadow: 0 2px 12px #0009;
+}
+/* Each half of the square photo asset is a separate 2:1 panorama. */
+.cinema-scene::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(15deg, #100202eb, transparent 53%),
+    url('/movie-night.jpg') center top / max(100%, 53cqw, 372px) auto no-repeat;
+  transition: transform .55s ease;
+}
+.cinema-scene--out::before { background-position: center, center bottom; }
+.cinema-scene::after, .cinema-service::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #ddbc8994; pointer-events: none;
+}
+.cinema-basics button[aria-pressed="true"]::after {
+  box-shadow: inset 0 0 0 2px #ffe0a0, inset 0 0 8px #ffd68835;
+}
+.cinema-check { position: absolute; top: 1.2cqw; right: 1.2cqw; font-size: clamp(14px, 1.45cqw, 22px); text-shadow: none; }
+.cinema-check svg, .cinema-progress svg { width: 56%; height: 56%; }
+.cinema-caption { font: 400 clamp(.74rem, 1.18cqw, 1.1rem) var(--font-label); letter-spacing: .22em; text-transform: uppercase; }
+.cinema-title { font: 500 clamp(2.2rem, 4.55cqw, 4.3rem)/1 var(--font-serif); letter-spacing: -.025em; }
+.cinema-providers legend { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 1cqw; }
+.cinema-providers legend span { font: 500 clamp(1.6rem, 2.55cqw, 2.4rem)/1.12 var(--font-serif); }
+.cinema-providers small { font-size: clamp(.82rem, 1.23cqw, 1.15rem); color: #d6bda6; }
+.cinema-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.cinema-service {
+  display: grid; place-items: center; height: clamp(64px, 6.35cqw, 96px);
+  border-radius: clamp(12px, 1.35cqw, 20px); font-size: clamp(1.1rem, 2.1cqw, 2rem);
+  background: linear-gradient(150deg, #ffe0b714, #ffe3bf06); transition: background-color .2s;
+}
+.cinema-service::after { box-shadow: inset 0 0 0 1px #e3b67c66; }
+.cinema-service[aria-pressed="true"] { background-color: #522c18; }
+.cinema-service .cinema-check { font-size: 11px; width: 1.55em; height: 1.55em; top: 5px; right: 5px; }
+.cinema-service--netflix { font-family: 'Arial Narrow', var(--font-label); }
+.cinema-service--prime { font-size: clamp(.98rem, 1.76cqw, 1.65rem); }
+.cinema-service--prime > span:first-child { position: relative; margin-bottom: .3em; }
+.cinema-smile { position: absolute; width: 51%; top: 90%; left: 24%; }
+.cinema-service--appletv { font-size: clamp(1rem, 1.72cqw, 1.6rem); }
+.cinema-actions { justify-content: space-between; gap: 12px; }
+.cinema-actions button { font-size: clamp(1rem, 1.35vw, 1.35rem); font-weight: 500; }
+.cinema-actions button:first-child { padding-left: 0; }
+.cinema-actions button span { font-size: 1.45em; line-height: 1; }
+.cinema-actions button[type="submit"] { background: var(--champagne); padding: .55em 1.65em; gap: .8em; }
+.cinema-wizard button:focus-visible, .cinema-basics button:focus-visible { outline: 3px solid #fff3c7; outline-offset: 3px; }
+@media (hover: hover) {
+  .cinema-scene:hover::before { transform: scale(1.035); }
+  .cinema-service:hover { background-color: #58372280; }
+}
+@container (max-width: 850px) {
+  .cinema-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cinema-scene { padding: 16px; }
+  .cinema-check { top: 10px; right: 10px; }
+}
+@container (max-width: 590px) {
+  .cinema-providers legend { flex-direction: column; align-items: start; margin-bottom: 12px; }
+  .cinema-scene { height: clamp(144px, 46cqw, 195px); padding: 12px; }
+  .cinema-scene::before { background-size: auto, max(300px, 94cqw) auto; }
+  .cinema-caption { font-size: .61rem; letter-spacing: .14em; }
+  .cinema-title { font-size: clamp(1.76rem, 8cqw, 2.3rem); }
+  .cinema-service { font-size: 4.4cqw; height: 61px; }
+  .cinema-service--prime, .cinema-service--appletv { font-size: 3.8cqw; }
+}
+@container (max-width: 350px) {
+  .cinema-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cinema-service { font-size: .95rem; }
+}
+@media (max-width: 660px) {
+  #root:has(.cinema-wizard) .material-bar > div, main:has(.cinema-wizard) { width: 92%; }
+  #root:has(.cinema-wizard) nav a { padding-inline: 8px; }
+  .cinema-progress { justify-content: space-between; font-size: .78rem; }
+  .cinema-progress li { gap: .25rem; flex-direction: column; flex: 1; position: relative; }
+  .cinema-progress li + li::before { position: absolute; right: 65%; top: 1em; margin: 0; width: 70%; }
+  .cinema-actions { flex-wrap: wrap; }
+  .cinema-actions p { order: -1; width: 100%; justify-content: center; }
+  .cinema-wizard h1 { font-size: clamp(2.05rem, 8vw, 2.6rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cinema-scene:hover::before { transform: none; }
+}

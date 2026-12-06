@@ -61,7 +61,7 @@ export default function AreaPicker({ f, set, onError, tuneRadius = false }) {
   return (
     <div className="space-y-4">
       <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold text-ink/80">Where?</legend>
+        <legend className="field-label">Where?</legend>
         <div className="flex flex-wrap gap-2">
           {AREAS.map((a) => (
             <Chip key={a.id} selected={f.area === a.id} onClick={() => pickArea(a)}>
@@ -78,7 +78,7 @@ export default function AreaPicker({ f, set, onError, tuneRadius = false }) {
             Meet in the middle
           </Chip>
         </div>
-        <p className="text-sm text-label-3" aria-live="polite">
+        <p className="text-[0.8125rem] text-label-3" aria-live="polite">
           {hint}
         </p>
       </fieldset>

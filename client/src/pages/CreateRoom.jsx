@@ -5,7 +5,7 @@ import { Button, Card, ErrorBox } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { api, assetUrl, store } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { CATEGORY } from '../lib/constants.js';
+import { AREAS, CATEGORY, DIETARY } from '../lib/constants.js';
 import DiscoveryCredits from '../components/DiscoveryCredits.jsx';
 import GooglePlacesPreview from './create/GooglePlacesPreview.jsx';
 import { MovieBasics, MovieFinal } from './create/MovieSteps.jsx';
@@ -49,7 +49,7 @@ function defaultsFrom(prefs = {}) {
 
 /** Live count of options that fit the current filters (debounced, latest answer wins). */
 function usePreview(category, filters, enabled) {
-  const empty = { count: null, sample: [], theatres: [], theatresNear: null, notice: '' };
+  const empty = { count: null, total: null, sample: [], theatres: [], theatresNear: null, notice: '' };
   const [preview, setPreview] = useState({ loading: false, ...empty });
   const ticket = useRef(0);
   const key = JSON.stringify(filters);
@@ -80,8 +80,70 @@ function PreviewLine({ preview, noun, live = true }) {
         ? 'Checking what fits…'
         : none
           ? `No ${noun}s fit. Loosen a filter.`
-          : `${preview.count} ${noun}${preview.count === 1 ? '' : 's'} fit`}
+          : `${preview.total ?? preview.count} ${noun}${(preview.total ?? preview.count) === 1 ? '' : 's'} fit`}
     </p>
+  );
+}
+
+/** Side-rail card: the live count over a strip of sample photos, then the choices made so far. */
+function RoomSoFar({ step, category, f, preview, noun }) {
+  if (step === 0) {
+    return (
+      <div className="rounded-[1.5rem] bg-white/4 p-5 ring-1 ring-line">
+        <p className="font-serif text-[1.35rem] leading-tight">One room, everyone’s say.</p>
+        <ul className="mt-3 space-y-1.5 text-[0.8125rem] text-label-2">
+          <li>Private, up to 12 people</li>
+          <li>Guests join without an account</li>
+          <li>Everyone swipes on their own phone</li>
+        </ul>
+      </div>
+    );
+  }
+  const mi = Math.round(f.radiusKm / KM_PER_MI) || 1;
+  const area =
+    f.area === 'near' ? 'Near you' : f.area === 'middle' ? 'Meet in the middle' : AREAS.find((a) => a.id === f.area)?.label;
+  const rows = [
+    ['Plan', CATEGORY[category].label],
+    area && ['Where', area],
+    category === 'restaurants' && ['Distance', `Within ${mi} mi`],
+    category === 'restaurants' && ['Budget', `Up to ${'$'.repeat(f.priceMax)}`],
+    step === 2 && f.dietary?.length > 0 && ['Dietary', f.dietary.map((d) => DIETARY.find((x) => x.value === d)?.label || d).join(', ')],
+    step === 2 && f.openNow && ['Hours', 'Open now'],
+  ].filter(Boolean);
+  const none = preview.count === 0;
+  const total = preview.total ?? preview.count;
+  const thumbs = preview.sample.length ? preview.sample.slice(0, 3) : [{}, {}, {}];
+  return (
+    <section aria-label="Your room so far" className="overflow-hidden rounded-[1.5rem] bg-white/4 ring-1 ring-line">
+      <div className="grid grid-cols-3 gap-1.5 p-2 pb-0" aria-hidden="true">
+        {thumbs.map((o, i) => (
+          <span key={o.id || i} className="grid aspect-[4/3] place-items-center overflow-hidden rounded-[1rem] bg-surface-2 text-2xl">
+            {o.image ? <img src={assetUrl(o.image)} alt="" className="h-full w-full object-cover" /> : o.emoji}
+          </span>
+        ))}
+      </div>
+      <div className="px-5 pt-4 pb-5">
+        <p className="flex items-baseline gap-2.5">
+          <span className={`font-serif text-[2.75rem] leading-none tabular-nums [font-variant-numeric:lining-nums_tabular-nums] ${none ? 'text-red-300' : ''} ${preview.loading ? 'opacity-50' : ''} transition-opacity`}>
+            {total ?? '–'}
+          </span>
+          <span className="text-[0.875rem] text-label-2">
+            {none ? `${noun}s fit. Loosen a filter.` : `${noun}${total === 1 ? '' : 's'} fit your filters`}
+          </span>
+        </p>
+        {total > preview.count && (
+          <p className="mt-1.5 text-[0.8125rem] text-label-3">Your group swipes through {preview.count} of them.</p>
+        )}
+        <dl className="mt-3.5 space-y-1.5 border-t border-line pt-3.5 text-[0.8125rem]">
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex items-baseline justify-between gap-4">
+              <dt className="text-label-3">{k}</dt>
+              <dd className="truncate text-right text-ink/90">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
   );
 }
 
@@ -165,6 +227,10 @@ export default function CreateRoom() {
   const needsPlaces = step >= 1 && f.area === 'middle' && f.from.length < 2 && (category === 'restaurants' || f.mode === 'out');
   const blocked = (step >= 1 && preview.count === 0) || needsPlaces;
 
+  const cinema = category === 'movies' && step > 0;
+  // Outside the movie screens the form has two rows (heading, then body) that line up with the side rail.
+  // On the movie screens the wrappers drop out of the layout (display: contents).
+  const row = (cls) => (cinema ? 'contents' : cls);
   const headings = [
     <>
       What are we <i className="text-pickle-700">choosing?</i>
@@ -175,7 +241,7 @@ export default function CreateRoom() {
       </>
     ) : (
       <>
-        Stay in, or <i className="text-pickle-700">go out?</i>
+        What kind of night <i>are we having?</i>
       </>
     ),
     category === 'movies' && f.mode === 'out' ? (
@@ -194,68 +260,87 @@ export default function CreateRoom() {
   ];
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-8 md:grid-cols-[17rem_1fr] md:gap-12">
+    <div className={cinema ? 'cinema-wizard' : 'create-type mx-auto grid max-w-6xl gap-8 md:grid-cols-[17.5rem_1fr] md:grid-rows-[auto_1fr] md:gap-x-14 md:gap-y-6'}>
       {/* Side rail (larger screens): what you're doing, where you are, what you'll get. */}
-      <aside className="hidden flex-col justify-between gap-10 py-2 md:flex">
-        <div>
+      {!cinema && <aside className="hidden md:row-span-2 md:grid md:grid-rows-subgrid">
+        {/* Row 1 sits beside the step heading; row 2 (steps, then the summary) starts level with the form card. */}
+        <div className="self-end">
           <p className="eyebrow text-label-3">Create a room</p>
-          <p className="mt-3 font-serif text-5xl leading-[0.95] tracking-[-0.02em]">
-            A little taste, <i className="text-pickle-700">before the choice.</i>
+          <p className="mt-4 font-serif text-[2.35rem] leading-[1.04] tracking-[-0.015em] text-balance">
+            A little taste,
+            <br />
+            <i className="text-pickle-700">before the&nbsp;choice.</i>
           </p>
         </div>
-        <ol className="space-y-5" aria-label="Steps">
+        <div className="flex flex-col gap-9">
+        <ol className="pt-1" aria-label="Steps">
           {STEPS.map((s, i) => (
-            <li key={s.title} className={`flex items-center gap-4 ${i > step ? 'opacity-45' : ''}`} aria-current={i === step ? 'step' : undefined}>
+            <li
+              key={s.title}
+              className={`relative flex items-start gap-4 pb-6 last:pb-0 ${i > step ? 'opacity-45' : ''}`}
+              aria-current={i === step ? 'step' : undefined}
+            >
+              {/* A fine line joins each step to the next. */}
+              {i < STEPS.length - 1 && <span aria-hidden="true" className={`absolute top-9 bottom-1 left-4 w-px ${i < step ? 'bg-pickle-500/45' : 'bg-white/12'}`} />}
               <span
-                className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm ${
-                  i < step ? 'bg-pickle-500/20 text-pickle-700' : i === step ? 'bg-paper text-canvas' : 'ring-1 ring-current'
+                className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-[0.8125rem] font-medium tabular-nums ${
+                  i < step ? 'bg-pickle-500/20 text-pickle-700' : i === step ? 'bg-paper text-canvas shadow-[0_0_0_4px_rgb(217_160_99/0.18)]' : 'ring-1 ring-current'
                 }`}
               >
                 {i < step ? '✓' : i + 1}
               </span>
               <span>
-                <span className="block text-sm font-semibold">{s.title}</span>
-                <span className="block text-xs text-label-3">{s.hint}</span>
+                <span className="block pt-1 text-[0.9375rem] font-medium leading-tight">{s.title}</span>
+                <span className="mt-0.5 block text-[0.8125rem] text-label-3">{s.hint}</span>
               </span>
             </li>
           ))}
         </ol>
-        <div className="rounded-2xl bg-white/4 p-3 ring-1 ring-line">
-          {step >= 1 ? (
-            <>
-              <div className="mb-3 flex gap-1.5" aria-hidden="true">
-                {(preview.sample.length ? preview.sample : [{}, {}, {}]).map((o, i) => (
-                  <span key={o.id || i} className="grid h-14 flex-1 place-items-center overflow-hidden rounded-xl bg-surface-2 text-2xl">
-                    {o.image ? <img src={assetUrl(o.image)} alt="" className="h-full w-full object-cover" /> : o.emoji}
-                  </span>
-                ))}
-              </div>
-              <PreviewLine preview={preview} noun={noun} live={false} />
-            </>
-          ) : (
-            <p className="text-sm text-label-3">Private room · up to 12 people · no download for guests</p>
-          )}
+        <RoomSoFar step={step} category={category} f={f} preview={preview} noun={noun} />
         </div>
-      </aside>
+      </aside>}
 
-      <form onSubmit={submit} className="min-w-0 space-y-6" noValidate>
-        {/* Progress (always visible, including on phones). */}
-        <div>
+      <form
+        onSubmit={submit}
+        className={cinema ? 'min-w-0 space-y-6' : 'min-w-0 space-y-6 md:row-span-2 md:grid md:grid-rows-subgrid md:space-y-0'}
+        noValidate
+      >
+        <div className={row('space-y-6')}>
+        {cinema ? (
+          <ol className="cinema-progress" aria-label="Create a room">
+            {STEPS.map(({title}, i) => (
+              <li key={title} aria-current={i === step ? 'step' : undefined} className={i < step ? 'completed' : ''}>
+                <span>{i < step ? <Icon name="check" /> : i + 1}</span>{title}
+              </li>
+            ))}
+          </ol>
+        ) : <div>
           <div className="flex gap-2" aria-hidden="true">
             {STEPS.map((s, i) => (
               <span key={s.title} className={`h-1 flex-1 rounded-full transition-colors duration-300 ${i <= step ? 'bg-paper' : 'bg-white/12'}`} />
             ))}
           </div>
-          <p className="eyebrow mt-3 text-right text-label-3">
+          <p className="eyebrow mt-4 text-label-3">
             Step {step + 1} of 3 · {STEPS[step].title}
           </p>
-        </div>
+        </div>}
 
         <AnimatePresence mode="wait" initial={false} custom={dir}>
+          <motion.h1
+            key={step}
+            {...slide(dir)}
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-[2.2rem] leading-[1.05] outline-none sm:text-[2.6rem] md:text-[3.25rem]"
+          >
+            {headings[step]}
+          </motion.h1>
+        </AnimatePresence>
+        </div>
+
+        <div className={row('min-w-0 space-y-6')}>
+        <AnimatePresence mode="wait" initial={false} custom={dir}>
           <motion.div key={step} {...slide(dir)} className="space-y-6">
-            <h1 ref={headingRef} tabIndex={-1} className="text-5xl outline-none md:text-6xl">
-              {headings[step]}
-            </h1>
 
             {step === 0 && (
               <fieldset>
@@ -284,7 +369,7 @@ export default function CreateRoom() {
                           )}
                         </span>
                         <span className="block px-3 pt-4 pb-2">
-                          <span className="block font-serif text-3xl leading-none">{c.label}</span>
+                          <span className="block font-serif text-[1.75rem] leading-none">{c.label}</span>
                           <span className="mt-1.5 block text-sm text-label-3">{CATEGORY_CARDS[key].blurb}</span>
                         </span>
                       </button>
@@ -294,18 +379,16 @@ export default function CreateRoom() {
               </fieldset>
             )}
 
-            {step === 1 && (
-              <Card className="space-y-6">
-                {category === 'restaurants' ? (
-                  <RestaurantBasics f={f} set={set} onError={setError} />
-                ) : (
-                  <MovieBasics f={f} set={set} onError={setError} />
-                )}
+            {step === 1 && (cinema ? (
+              <MovieBasics f={f} set={set} onError={setError} />
+            ) : (
+              <Card className="space-y-8 md:p-8">
+                <RestaurantBasics f={f} set={set} onError={setError} />
               </Card>
-            )}
+            ))}
 
             {step === 2 && (
-              <Card className="space-y-6">
+              <Card className="space-y-8 md:p-8">
                 {category === 'restaurants' ? (
                   <RestaurantFinal f={f} set={set} />
                 ) : (
@@ -316,18 +399,33 @@ export default function CreateRoom() {
           </motion.div>
         </AnimatePresence>
 
-        {step >= 1 && preview.notice && (
+        {step >= 1 && !cinema && preview.notice && (
           <p className="rounded-xl bg-amber-400/10 px-4 py-3 text-sm text-amber-200 ring-1 ring-amber-400/25">{preview.notice}</p>
         )}
-        {step >= 1 && (preview.source && <DiscoveryCredits source={preview.source} theatres={Boolean(preview.theatres.length)} />)}
+        {!cinema && step >= 1 && (preview.source && <DiscoveryCredits source={preview.source} theatres={Boolean(preview.theatres.length)} />)}
         {step >= 1 && category === 'restaurants' && health?.googlePlacesPreview && (
           <GooglePlacesPreview key={JSON.stringify(f)} filters={f} />
         )}
         <ErrorBox>{error}</ErrorBox>
 
         {/* Footer: live count (on phones too) + navigation. */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-          <div className="min-w-0">{step >= 1 && <PreviewLine preview={preview} noun={noun} />}</div>
+        {cinema ? (
+          <>
+            <div className="cinema-actions">
+              <Button type="button" variant="ghost" onClick={() => go(step - 1)}>
+                <span aria-hidden="true">←</span> Back
+              </Button>
+              <PreviewLine preview={preview} noun={noun} />
+              <Button type="submit" variant="gold" loading={busy} disabled={blocked}>
+                {step === 1 ? 'Continue' : 'Create room'} <span aria-hidden="true">→</span>
+              </Button>
+            </div>
+            {preview.notice && <p className="text-sm text-label-2">{preview.notice}</p>}
+            <DiscoveryCredits source={preview.source} theatres={Boolean(preview.theatres.length)} />
+          </>
+        ) : <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
+          {/* Larger screens show the count in the side rail, so it appears here on phones only. */}
+          <div className="min-w-0 md:invisible">{step >= 1 && <PreviewLine preview={preview} noun={noun} />}</div>
           <div className="ml-auto flex items-center gap-2">
             {step > 0 && (
               <Button type="button" variant="ghost" onClick={() => go(step - 1)}>
@@ -335,11 +433,12 @@ export default function CreateRoom() {
                 Back
               </Button>
             )}
-            <Button type="submit" size="lg" loading={busy} disabled={blocked}>
+            <Button type="submit" size="lg" className="px-8" loading={busy} disabled={blocked}>
               {step < 2 ? 'Continue' : 'Create room'}
               {step < 2 && <Icon name="arrowUpRight" />}
             </Button>
           </div>
+        </div>}
         </div>
       </form>
     </div>

@@ -2,12 +2,12 @@
 
 @theme {
   /* Cinematic palette, from the Pickle prototype: warm near-black, light type, amber accent. */
-  --color-canvas: #14110f;
-  --color-surface: #1f1b17;
-  --color-surface-2: #2a241f;
+  --color-canvas: #0e0d0c;
+  --color-surface: #221812;
+  --color-surface-2: #2c211a;
   --color-paper: #f4eee6;
   --color-ink: #f4eee6;
-  --color-line: rgb(255 255 255 / 0.14);
+  --color-line: rgb(255 228 196 / 0.13);
   --color-sage: #a3aa91;
   --color-wine: #6d2924;
   /* Accent scale (kept under the old "pickle" name so every screen picks it up). */
@@ -68,6 +68,22 @@ body {
   overflow-x: clip;
 }
 
+/* One viewport-sized backdrop stays in place across routes and long pages. */
+#root {
+  isolation: isolate;
+}
+#root::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 11% 14%, rgb(204 165 106 / 11%), transparent 31%),
+    radial-gradient(circle at 87% 74%, rgb(83 71 60 / 14%), transparent 35%),
+    linear-gradient(128deg, #171512 0%, var(--color-canvas) 48%, #191512 100%);
+}
+
 /* Headlines: Cormorant Garamond (luxe). Italic accents switch to Playfair Display (editorial). */
 h1,
 h2 {
@@ -94,6 +110,31 @@ h3 {
 }
 p {
   text-wrap: pretty;
+}
+
+/* Form field labels and their live values (create-room steps). */
+.field-label {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: rgb(244 238 230 / 0.92);
+}
+.field-value {
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  font-style: italic;
+  font-weight: 500;
+  color: var(--color-pickle-700);
+  font-variant-numeric: lining-nums;
+}
+
+/* Create-room page: italic accents stay in Cormorant, so each headline is one typeface. */
+.create-type :is(h1, p) i {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 1em;
+  letter-spacing: -0.01em;
 }
 
 /* Small spaced capitals used above headlines, as in the prototype. */
@@ -156,10 +197,10 @@ p {
 
 /* Header material: translucent, content scrolls underneath, soft edge instead of a hard rule. */
 .material-bar {
-  background: color-mix(in srgb, var(--color-canvas) 66%, transparent);
+  background: #141210dd;
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.06);
+  box-shadow: 0 1px 0 #d8ac684d;
 }
 
 /* Modal dialog: rises in from slightly below, fades out a little faster than it came. */

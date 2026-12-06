@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Button, Card, ErrorBox, Field, Input } from '../components/ui.jsx';
+import { Button, ErrorBox, Field, Input } from '../components/ui.jsx';
 import { useAuth } from '../lib/auth.jsx';
+import './auth.css';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
@@ -45,6 +46,7 @@ export default function AuthPage({ mode }) {
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   if (user) return <Navigate to={next} replace />;
 
@@ -77,47 +79,84 @@ export default function AuthPage({ mode }) {
   const other = `${isLogin ? '/register' : '/login'}${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`;
 
   return (
-    <div className="mx-auto max-w-md pt-6">
-      <Card className="space-y-5 p-8">
-        <div>
-          <h1 className="text-5xl">{isLogin ? 'Welcome back' : 'Create your account'}</h1>
-          <p className="mt-1 text-label-3">
-            {isLogin ? 'Log in to host rooms and see your history.' : 'Hosts need an account. Friends can join as guests.'}
-          </p>
+    <div className="auth-page">
+      <section className="auth-intro" aria-labelledby="auth-story-title">
+        <p className="auth-kicker">Plans everyone can agree on</p>
+        <h1 id="auth-story-title">Good nights start with everyone <i>in.</i></h1>
+        <p className="auth-copy">
+          Create a private room, invite your friends, and swipe until the whole group finds the same plan.
+        </p>
+        <div className="auth-room" aria-hidden="true">
+          <div className="auth-room-top">
+            <span>Tonight’s room</span>
+            <span className="auth-live"><i /> Live</span>
+          </div>
+          <div className="auth-room-choice">
+            <span className="auth-room-icon">✦</span>
+            <span><b>Dinner or a movie?</b><small>One room. One final plan.</small></span>
+          </div>
+          <div className="auth-room-bottom">
+            <span className="auth-faces"><i>S</i><i>A</i><i>M</i></span>
+            <span>Friends join free</span>
+          </div>
         </div>
-        <form onSubmit={submit} className="space-y-4" noValidate>
+        <ul className="auth-features">
+          <li><span>✓</span> Private group rooms</li>
+          <li><span>✓</span> Individual swipes</li>
+          <li><span>✓</span> A decision in minutes</li>
+        </ul>
+      </section>
+
+      <section className="auth-panel" aria-labelledby="auth-form-title">
+        <div className="auth-panel-head">
+          <p>{isLogin ? 'Your rooms are waiting' : 'Start your first room'}</p>
+          <h2 id="auth-form-title">{isLogin ? 'Welcome back' : 'Create your account'}</h2>
+          <span>
+            {isLogin ? 'Log in to host rooms and see your history.' : 'Hosts need an account. Friends can join as guests.'}
+          </span>
+        </div>
+        <form onSubmit={submit} className="auth-form" noValidate>
           {!isLogin && (
             <Field label="Name" id="name">
-              <Input id="name" value={form.name} onChange={set('name')} autoComplete="given-name" required maxLength={40} />
+              <Input id="name" value={form.name} onChange={set('name')} autoComplete="name" placeholder="Your name" required maxLength={40} />
             </Field>
           )}
           <Field label="Email" id="email">
-            <Input id="email" type="email" value={form.email} onChange={set('email')} autoComplete="email" required />
+            <Input id="email" type="email" value={form.email} onChange={set('email')} autoComplete="email" placeholder="you@example.com" required />
           </Field>
-          <Field label="Password" id="password" hint={isLogin ? undefined : 'At least 8 characters.'}>
-            <Input
-              id="password"
-              type="password"
-              value={form.password}
-              onChange={set('password')}
-              autoComplete={isLogin ? 'current-password' : 'new-password'}
-              required
-              minLength={isLogin ? undefined : 8}
-            />
+          <Field label="Password" id="password" hint={isLogin ? undefined : 'Use at least 8 characters.'}>
+            <div className="auth-password">
+              <Input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                value={form.password}
+                onChange={set('password')}
+                autoComplete={isLogin ? 'current-password' : 'new-password'}
+                placeholder={isLogin ? 'Enter your password' : 'Create a password'}
+                required
+                minLength={isLogin ? undefined : 8}
+              />
+              <button type="button" onClick={() => setShowPassword((shown) => !shown)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
           </Field>
           <ErrorBox>{error}</ErrorBox>
-          <Button type="submit" className="w-full" size="lg" loading={busy}>
+          <Button type="submit" className="auth-submit" size="lg" variant="gold" loading={busy}>
             {isLogin ? 'Log in' : 'Create account'}
+            <span aria-hidden="true">→</span>
           </Button>
         </form>
         <GoogleButton onCredential={onGoogle} />
-        <p className="text-center text-sm text-label-3">
+        <p className="auth-switch">
           {isLogin ? 'New to Pickle? ' : 'Already have an account? '}
-          <Link to={other} className="font-semibold text-pickle-700 underline-offset-2 hover:underline">
+          <Link to={other}>
             {isLogin ? 'Create an account' : 'Log in'}
           </Link>
         </p>
-      </Card>
+        <p className="auth-note"><span aria-hidden="true">◇</span> Your individual swipes stay private.</p>
+      </section>
     </div>
   );
 }

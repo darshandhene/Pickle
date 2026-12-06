@@ -7,11 +7,13 @@ import AvatarFace from './AvatarFace.jsx';
 //   primary   = solid cream pill, the one main action on a screen
 //   secondary = dark glass pill with a fine outline
 //   ghost     = plain text (minor actions)
+//   gold      = the lobby's call to action (I’m ready / Start swiping)
 const VARIANTS = {
   primary: 'bg-paper text-canvas hover:bg-white',
   secondary: 'bg-white/6 text-ink ring-1 ring-line backdrop-blur-md hover:bg-white/12',
   ghost: 'text-ink hover:bg-white/8',
   danger: 'bg-red-500 text-white hover:bg-red-400',
+  gold: 'bg-gradient-to-b from-[#ecd296] to-[#cfa75d] text-[#1a140c] shadow-[0_10px_28px_-12px_rgb(214_168_78/0.75)] hover:brightness-105',
 };
 
 // Every size keeps at least a 44pt tap target.

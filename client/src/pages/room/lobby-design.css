@@ -1,0 +1,145 @@
+/*
+ * Lobby, ported from the team's PickleLobby.html design (styles kept as designed).
+ * Fonts: Cormorant Garamond and DM Sans (both SIL Open Font License), shipped with the design.
+ * Artwork: public/lobby/lobby-art.jpg, one image holding the food pictures and the banner photo.
+ */
+@font-face{font-family:PickleSerif;src:url(../../assets/fonts/cormorant-garamond-500.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:PickleSans;src:url(../../assets/fonts/dm-sans-variable.woff2) format("woff2");font-weight:100 900;font-display:swap}
+.pk-lobby{--gold:#f1cd86;--muted:#d3c4b5;--line:#544335;--unit:clamp(.74px,.05981vw,1.06px);min-height:100svh;padding-bottom:3.5vw;color:#fff9ed;background:radial-gradient(ellipse at 70% 45%,#1e140f66,transparent 60%),linear-gradient(120deg,#170f0b,#100b09 55%,#1a100b);font:400 clamp(16px,1.32vw,23px)/1.35 PickleSans,Arial,sans-serif;text-align:left;color-scheme:dark}
+.pk-lobby *,.pk-lobby *:before,.pk-lobby *:after{box-sizing:border-box}
+.pk-lobby :is(h1,h2,p,ul,li,button){margin:0;padding:0}
+.pk-lobby button{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:.5em;background:none;border:0;border-radius:0;color:inherit;font:inherit;letter-spacing:inherit;cursor:pointer;transition:transform .2s,border-color .2s,background-color .2s}
+.pk-lobby button:disabled{cursor:default}
+.pk-lobby button:focus-visible{outline:3px solid #ffdc97;outline-offset:4px}
+.pk-lobby button svg{flex:none}
+.pk-lobby .pk-wrap{width:min(91.5%,1620px);margin-inline:auto;padding:0;max-width:none}
+.pk-header{border-bottom:1px solid #ffffff27}
+.pk-header nav,.pk-between,.pk-invite,.pk-line,.pk-panel li{display:flex;align-items:center}
+.pk-header nav{gap:2em;min-height:3.5em;padding-block:.25em}
+.pk-header button:first-child{margin-right:auto}
+.pk-lobby .pk-outline{border:1.5px solid var(--gold);border-radius:100px;padding:.44em 1.12em;white-space:nowrap}
+.pk-lobby .pk-outline:hover{background:#f6cc8d1c}
+.pk-art{display:inline-block;flex:none;font-size:var(--unit);width:88em;height:78em;background-image:url(/lobby/lobby-art.jpg);background-repeat:no-repeat;background-size:1672em 941em;background-position:calc(50% + (836 - var(--x))*1em) calc(50% + (470.5 - var(--y))*1em)}
+.pk-brand{width:210em;height:65em;mask-image:radial-gradient(ellipse 69% 73%,black 65%,transparent)}
+.pk-avatar{width:50em;height:50em;border-radius:50%;object-fit:cover;font-size:var(--unit);flex:none}
+.pk-header .pk-avatar{font-size:calc(var(--unit)*.79)}
+.pk-invite{isolation:isolate;position:relative;overflow:hidden;gap:1.2em;min-height:calc(var(--unit)*184);margin:1.23em 0 1.55em;padding:1em 2em;border-radius:1.5em;border:1px solid #493628;background:linear-gradient(115deg,#291b10,#130b05 42%,#301e0e)}
+.pk-invite:before{content:"";position:absolute;inset:0;z-index:-1;background:url(/lobby/lobby-art.jpg) 50% 13.87%/109.3% 511.42% no-repeat;mask-image:linear-gradient(90deg,transparent 46%,black 51% 69%,transparent 75%)}
+.pk-invite>div{margin-right:auto}
+.pk-kicker{text-transform:uppercase;font-size:.78em;letter-spacing:.21em;margin-bottom:.43em}
+.pk-line,.pk-lobby :is(h1,h2){font:500 1.7em/1.1 PickleSerif,Georgia,serif;letter-spacing:-.025em}
+.pk-line{gap:.6em;flex-wrap:wrap}
+.pk-lobby .pk-code{font-size:1.52em;color:var(--gold);gap:.28em;letter-spacing:.015em}
+.pk-code svg{font-size:.5em;color:#fff6e6}
+.pk-qr{width:5.3em;height:auto;border-radius:.56em;flex:none}
+.pk-columns{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:1.35em;align-items:start}
+.pk-between{justify-content:space-between;gap:.45em;flex-wrap:wrap}
+.pk-lobby h1{font-size:2.34em}
+.pk-lobby h2{font-size:1.85em}
+.pk-vote>.pk-between>span{font-size:1.03em}
+.pk-lobby p,.pk-lobby small{color:var(--muted)}
+.pk-vote p{margin:.38em 0 1.28em}
+.pk-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.58em}
+.pk-lobby .pk-tile{position:relative;justify-content:flex-start;gap:.35em;padding:.4em .55em;min-height:4.95em;border:1px solid #685546;border-radius:1em;background:linear-gradient(128deg,#291f18,#201813);font-size:.88em;text-align:left;letter-spacing:-.035em}
+.pk-tile span:last-of-type{overflow-wrap:anywhere}
+.pk-food{mask-image:radial-gradient(ellipse 50% 50%,black 70%,transparent 100%);transition:transform .23s}
+.pk-lobby .pk-tile[aria-pressed=true]{border-color:#ffcf78;background:linear-gradient(120deg,#372411,#432a12);box-shadow:inset 0 0 0 1.3px #ffc363}
+.pk-tile i{display:grid;place-items:center;flex:none;width:1.32em;height:1.32em;margin-left:auto;border-radius:100%;background:linear-gradient(#ffe2a2,#ebb04f);color:#221406}
+.pk-tile i svg{width:.86em;stroke-width:3}
+.pk-tile:has(i) .pk-food{font-size:calc(var(--unit)*.82)}
+@media(hover:hover){.pk-lobby .pk-tile:enabled:hover{border-color:var(--gold);transform:translateY(-2px)}
+.pk-tile:enabled:hover .pk-food{transform:scale(1.07)}
+.pk-lobby .pk-action:enabled:hover{filter:brightness(1.07)}}
+.pk-panel{border:1px solid #625042;border-radius:1.5em;padding:1.35em;background:linear-gradient(135deg,#271c15,#211711 70%,#2a1f16)}
+.pk-panel ul{display:grid;gap:.85em;margin:1.08em 0;padding-bottom:1.32em;border-bottom:1px solid #736050}
+.pk-panel li{gap:.6em}
+.pk-panel li>span:nth-child(2){overflow-wrap:anywhere}
+.pk-panel b{font-weight:500;font-size:.75em;border-radius:1em;background:#49331e;color:var(--gold);padding:.18em .55em}
+.pk-panel small{font-size:.86em;white-space:nowrap;margin-left:auto}
+.pk-panel .pk-gold{color:var(--gold)}
+.pk-choice strong{font-weight:500}
+.pk-lobby .pk-action{width:100%;margin-top:1em;border-radius:100px;background:linear-gradient(168deg,#ffe4a5,#d9aa5b);color:#1e1205;font-weight:650;font-size:1.29em;min-height:2.7em;border:1px solid #ffe4ae}
+.pk-lobby .pk-action:disabled{opacity:.52}
+.pk-panel p{text-align:center;margin:.7em 0 1.52em;font-size:.82em}
+.pk-lobby :is(.pk-edit,.pk-undo){display:flex;margin:.7em auto .35em;font-weight:500}
+.pk-lobby .pk-toast{position:fixed;bottom:1em;left:50%;transform:translate(-50%);border-radius:2em;background:#fff1d8;color:#18100a;padding:.55em 1em}
+@media(max-width:1230px){.pk-invite{padding:1em 1.35em}
+.pk-line{font-size:1.5em}
+.pk-panel{padding:1em}
+.pk-panel li{gap:.38em}
+.pk-grid{gap:.45em}
+.pk-lobby .pk-tile{padding:.44em;gap:.18em}
+.pk-food{font-size:.6px}
+.pk-tile:has(i) .pk-food{font-size:.48px}}
+@media(max-width:1080px){.pk-columns{grid-template-columns:1fr}
+.pk-panel{padding:1.5em}
+.pk-panel ul{padding-bottom:1em}
+.pk-food{font-size:.8px}
+.pk-lobby .pk-tile{gap:.4em;font-size:1em}
+.pk-line{display:grid;gap:.15em}
+.pk-code{justify-self:start}
+.pk-invite:before{mask-image:linear-gradient(90deg,transparent 46%,black 53% 62%,transparent 74%)}
+.pk-invite .pk-outline{background:#1c100be6}}
+@media(max-width:810px){.pk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pk-header nav{gap:1em}
+.pk-lobby h1{font-size:2em}
+.pk-invite{gap:.75em}
+.pk-header button[aria-label=Profile] span:last-child{display:none}
+.pk-invite:before{opacity:.7}
+.pk-kicker{font-size:.68em}
+.pk-lobby .pk-code{font-size:1.3em}}
+@media(max-width:620px){.pk-header nav{gap:.7em;font-size:.84em;min-height:58px}
+.pk-header .pk-outline{padding:.55em .7em;gap:.1em}
+.pk-brand{font-size:clamp(.43px,.29vw,.58px)}
+.pk-header .pk-avatar{font-size:.54px}
+.pk-invite{display:grid;grid-template-columns:1fr auto;padding:1.1em;margin:1em 0 1.4em;border-radius:1.15em}
+.pk-invite:before{inset:0 -30% 0 -45%;opacity:.42}
+.pk-qr{grid-column:2;grid-row:1/3;width:4.8em}
+.pk-invite .pk-outline{justify-self:start;font-size:.88em}
+.pk-kicker{font-size:.61em;letter-spacing:.13em}
+.pk-line{font-size:1.35em}
+.pk-lobby h1{font-size:1.86em}
+.pk-vote>.pk-between>span,.pk-vote p{font-size:.9em}
+.pk-vote p{margin-bottom:1em}
+.pk-lobby .pk-tile{font-size:.9em;gap:.3em;min-height:4.45em;border-radius:.85em}
+.pk-food{font-size:.58px}
+.pk-tile:has(i) .pk-food{font-size:.45px}
+.pk-tile i{position:absolute;top:.28em;right:.28em;font-size:.78em}
+.pk-tile:has(i){padding-right:1.1em}
+.pk-panel{padding:1.1em}
+.pk-panel h2{font-size:1.6em}}
+@media(max-width:390px){.pk-header nav{font-size:.75em;gap:.5em}
+.pk-header button:first-child{margin-right:auto}
+.pk-header .pk-outline{padding:.5em}
+.pk-lobby .pk-tile{flex-direction:column;justify-content:center;align-items:center;min-height:6em;padding:.4em;text-align:center}
+.pk-tile:has(i) .pk-food{font-size:.58px}
+.pk-panel li{flex-wrap:wrap}
+.pk-panel{padding:.85em}
+.pk-qr{width:4.15em}}
+@media(prefers-reduced-motion:reduce){.pk-lobby *{transition:none!important;transform:none!important}
+.pk-lobby .pk-toast{left:1em}}
+@media(min-width:811px){.pk-tile:nth-child(10) .pk-food,.pk-tile:nth-child(12) .pk-food{font-size:calc(var(--unit)*.81)}
+.pk-tile:nth-child(10):has(i) .pk-food,.pk-tile:nth-child(12):has(i) .pk-food{font-size:calc(var(--unit)*.65)}}
+.pk-vote,.pk-panel,.pk-tile{min-width:0}
+.pk-panel li>span:nth-child(2){min-width:0}
+
+
+/* --- Fitting the design into the app --- */
+/* The app's own header and page width wrap the lobby, so the lobby itself has no backdrop or wrap. */
+.pk-lobby{min-height:0;background:none;padding-bottom:3.5vw}
+/* Movies: the cinema photo instead of the dinner table, same fade. */
+.pk-invite--movies:before{background:url(https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=1400&q=80) 50% 50%/42% auto no-repeat}
+/* Genre pictures (movies) and app avatars sit where the design's artwork does. */
+.pk-lobby .pk-pic{width:calc(var(--unit)*80);height:calc(var(--unit)*70);object-fit:contain;flex:none;transition:transform .23s}
+.pk-tile:has(i) .pk-pic{width:calc(var(--unit)*66);height:calc(var(--unit)*58)}
+@media(hover:hover){.pk-tile:enabled:hover .pk-pic{transform:scale(1.07)}}
+.pk-lobby .pk-avatar-wrap{display:inline-flex;flex:none;width:calc(var(--unit)*50);height:calc(var(--unit)*50)}
+.pk-lobby .pk-avatar-wrap > span{width:100%!important;height:100%!important}
+.pk-lobby .pk-notice{margin:.5em 0 0;font-size:.82em;color:var(--muted);text-align:center}
+/* Side by side, the room card takes exactly the height of the vote column (contain:size keeps it
+   from stretching the row), so its top and bottom line up with the first and last rows of choices.
+   The vote controls sit at the card's foot; a full room's list of people scrolls inside the card. */
+@media(min-width:1081px){.pk-columns{align-items:stretch}
+.pk-panel{display:flex;flex-direction:column;contain:size}
+.pk-panel ul{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;scrollbar-width:thin;scrollbar-color:#625042 transparent}
+.pk-panel>:last-child{margin-bottom:0}}

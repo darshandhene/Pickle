@@ -1,10 +1,11 @@
+import './cinema.css';
+import Icon from '../../components/Icon.jsx';
 import { Chip } from '../../components/ui.jsx';
 import AreaPicker from '../../components/AreaPicker.jsx';
 import { SERVICES, ServiceTile } from '../../components/Services.jsx';
 import { assetUrl } from '../../lib/api.js';
 
 const KM_PER_MI = 1.609344;
-const THEATRE_PHOTO = 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=900&q=75';
 
 const LANGUAGES = [
   ['', 'Any language'], ['en', 'English'], ['hi', 'Hindi'], ['es', 'Spanish'],
@@ -32,53 +33,21 @@ const YEARS = [
 
 /** The two big "Stay in / Go out" tiles. */
 function ModeTiles({ mode, onChange }) {
-  const tile = (selected) =>
-    `group relative flex h-44 flex-col justify-end overflow-hidden rounded-[1.5rem] p-5 text-left transition-[box-shadow,transform] duration-150 ease-out active:scale-[0.98] sm:h-52 ${
-      selected ? 'ring-2 ring-pickle-500 ring-offset-2 ring-offset-canvas' : 'ring-1 ring-line hover:ring-white/40'
-    }`;
-  const check = (
-    <span className="absolute top-3 right-3 z-[2] grid h-8 w-8 place-items-center rounded-full bg-pickle-500 text-canvas" aria-hidden="true">
-      ✓
-    </span>
-  );
   return (
     <fieldset>
       <legend className="sr-only">Watch at home or at a theatre?</legend>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
-        {/* Stay in: a glowing screen in a dark room, drawn in CSS. */}
-        <button type="button" aria-pressed={mode === 'in'} onClick={() => onChange('in')} className={tile(mode === 'in')}>
-          <span aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(120%_80%_at_50%_0%,#3a2a6e_0%,#16121f_55%,#0d0b10_100%)]" />
-          <span
-            aria-hidden="true"
-            className="absolute top-[18%] left-1/2 h-[38%] w-[62%] -translate-x-1/2 rounded-md bg-[linear-gradient(135deg,#e50914_0%,#7b2ff7_45%,#00a8e1_100%)] opacity-90 shadow-[0_0_60px_18px_rgba(123,47,247,0.45)] transition-transform duration-300 ease-out group-hover:scale-[1.04]"
-          />
-          <span aria-hidden="true" className="absolute top-[57%] left-1/2 h-1.5 w-[18%] -translate-x-1/2 rounded-b bg-white/20" />
-          <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/85 to-transparent" />
-          {mode === 'in' && check}
-          <span className="relative">
-            <span className="eyebrow block text-white/65">Streaming</span>
-            <span className="mt-1 block font-serif text-3xl leading-none sm:text-4xl">
-              Stay <i className="text-pickle-700">in</i>
-            </span>
-          </span>
-        </button>
-
-        {/* Go out: the theatre. */}
-        <button
-          type="button"
-          aria-pressed={mode === 'out'}
-          onClick={() => onChange('out')}
-          className={`photo-panel ${tile(mode === 'out')}`}
-          style={{ '--bg': `url('${THEATRE_PHOTO}')` }}
-        >
-          {mode === 'out' && check}
-          <span className="relative z-[2]">
-            <span className="eyebrow block text-white/65">In theatres</span>
-            <span className="mt-1 block font-serif text-3xl leading-none sm:text-4xl">
-              Go <i className="text-pickle-700">out</i>
-            </span>
-          </span>
-        </button>
+      <div className="cinema-modes">
+        {[
+          ['in', 'Streaming', 'Stay in'],
+          ['out', 'In theatres', 'Go out'],
+        ].map(([id, caption, title]) => (
+          <button key={id} type="button" className={`cinema-scene cinema-scene--${id}`}
+            aria-pressed={mode === id} onClick={() => onChange(id)}>
+            {mode === id && <span className="cinema-check" aria-hidden="true"><Icon name="check" /></span>}
+            <span className="cinema-caption">{caption}</span>
+            <span className="cinema-title">{title}</span>
+          </button>
+        ))}
       </div>
     </fieldset>
   );
@@ -115,15 +84,15 @@ function WhereField({ f, set, onError }) {
 export function MovieBasics({ f, set, onError }) {
   const toggle = (id) => set({ services: f.services.includes(id) ? f.services.filter((s) => s !== id) : [...f.services, id] });
   return (
-    <div className="space-y-8">
+    <div className="cinema-basics">
       <ModeTiles mode={f.mode} onChange={(mode) => set({ mode })} />
       {f.mode === 'in' ? (
-        <fieldset className="space-y-3">
-          <legend className="flex w-full items-baseline justify-between gap-3 text-sm font-semibold text-ink/80">
-            <span>Which services does the group have?</span>
-            <span className="font-normal text-label-3">{f.services.length ? `${f.services.length} picked` : 'None picked = all'}</span>
+        <fieldset className="cinema-providers">
+          <legend>
+            <span>Where can you stream?</span>
+            <small aria-live="polite">{f.services.length ? `${f.services.length} selected` : 'Leave blank to include all services'}</small>
           </legend>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="cinema-grid">
             {Object.keys(SERVICES).map((id) => (
               <ServiceTile key={id} id={id} selected={f.services.includes(id)} onClick={() => toggle(id)} />
             ))}

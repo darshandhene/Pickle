@@ -59,7 +59,8 @@ export default function Home() {
           <h1 id="hero-title" className="mt-3 text-[clamp(2.5rem,5vw,5rem)] leading-[0.9] [text-shadow:0_2px_24px_rgb(0_0_0/0.45)]">
             One room. One mood.
             <br />
-            <i>
+            {/* This line alone uses Cormorant Garamond italic, finer and more calligraphic than Playfair. */}
+            <i className="font-serif! text-[1.04em]! font-medium! tracking-[-0.01em]!">
               One perfect <WordRotate words={['table.', 'film.', 'night.', 'plan.']} />
             </i>
           </h1>
@@ -68,12 +69,12 @@ export default function Home() {
           <Link
             key={p.word}
             to={p.to}
-            className={`photo-panel ${i === 0 ? 'photo-panel--left' : 'photo-panel--right'} group relative min-h-[62svh] overflow-hidden bg-surface text-white md:min-h-[100svh]`}
+            className={`photo-panel ${i === 0 ? 'photo-panel--left' : 'photo-panel--right'} group relative min-h-[62svh] overflow-hidden text-white after:opacity-85 md:min-h-[100svh]`}
             style={{ '--bg': `url('${p.image}')` }}
           >
             <motion.div {...rise(0.25 + i * 0.08)} className="absolute bottom-[clamp(2rem,9vh,7rem)] left-[clamp(1.5rem,6vw,6rem)] z-[2]">
               <span className="eyebrow border-b border-current pb-1.5 opacity-75">{p.number}</span>
-              <span className="mt-3 mb-6 block font-serif text-[clamp(4.5rem,9vw,9rem)] leading-[0.82] tracking-[-0.03em]">{p.word}</span>
+              <span className="mt-3 mb-6 block font-serif text-[clamp(3rem,5.5vw,5.75rem)] leading-[0.9] tracking-[-0.03em]">{p.word}</span>
               <span className="flex items-center gap-4 text-sm">
                 <span className="grid h-13 w-13 place-items-center rounded-full ring-1 ring-white/60 transition-colors duration-300 group-hover:bg-white group-hover:text-canvas">
                   <Icon name="arrowUpRight" />
