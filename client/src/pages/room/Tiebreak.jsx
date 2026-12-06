@@ -42,14 +42,14 @@ export default function Tiebreak({ room, me, derived, act, refresh }) {
         >
           {seconds}
         </p>
-        <h1 className="text-5xl">Tie-breaker!</h1>
+        <h1 className="text-5xl">{room.tiebreak.round > 1 ? `Still tied! Revote ${room.tiebreak.round}` : 'It’s a tie! Revote'}</h1>
         <p className="text-label-3" role="status" aria-live="polite">
           {myVote
             ? `Vote locked in. ${room.tiebreak.voteCount} of ${room.members.length} voted.`
-            : 'Tap your favorite. One vote each.'}
+            : `${room.tiebreak.optionIds.length} options got the same votes. Tap your favorite, one vote each.`}
         </p>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={`grid gap-4 sm:grid-cols-2 ${room.tiebreak.optionIds.length > 2 ? "lg:grid-cols-3" : ""}`}>
         {room.tiebreak.optionIds.map((id) => {
           const o = derived.optionById(id);
           const chosen = myVote === id;

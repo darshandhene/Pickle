@@ -1,6 +1,6 @@
 import AreaPicker from '../../components/AreaPicker.jsx';
 import { Chip, Segmented } from '../../components/ui.jsx';
-import { CUISINES, DIETARY } from '../../lib/constants.js';
+import { DIETARY } from '../../lib/constants.js';
 
 const KM_PER_MI = 1.609344;
 
@@ -46,19 +46,9 @@ export function RestaurantFinal({ f, set }) {
   };
   return (
     <>
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold text-ink/80">Cuisine</legend>
-        <div className="flex flex-wrap gap-2">
-          <Chip selected={!f.cuisine} onClick={() => set({ cuisine: '' })}>
-            Anything
-          </Chip>
-          {CUISINES.map((c) => (
-            <Chip key={c} selected={f.cuisine === c} onClick={() => set({ cuisine: c })}>
-              {c}
-            </Chip>
-          ))}
-        </div>
-      </fieldset>
+      <p className="rounded-2xl bg-white/4 px-4 py-3 text-sm text-label-2 ring-1 ring-line">
+        Cuisine is decided together: everyone in the room, you included, votes on it in the lobby.
+      </p>
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold text-ink/80">Dietary needs (everyone’s)</legend>
         <div className="flex flex-wrap gap-2">

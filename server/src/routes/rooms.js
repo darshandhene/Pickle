@@ -4,10 +4,11 @@ import { revokeRoomMembership } from '../socket.js';
 import { previewDiscovery } from './discovery.js';
 import { httpError, optionalUser, requireUser, signRoomToken, verifyRoomToken } from '../middleware/auth.js';
 import { buildDeck, enrichWinner, sanitizeFilters } from '../services/deck.js';
+import { CUISINES, GENRES } from '../services/sampleData.js';
 import { cleanAvatar, randomAvatar } from '../services/avatars.js';
 import {
-  MAX_MEMBERS, SWIPE_VALUES, activeMembers, activeTiebreakVotes, advance, expireTiebreak, isEnded,
-  memberState, privateState, publicRoom, randomCode, resolveTiebreak, setWinner, startTiebreak,
+  MAX_MEMBERS, SWIPE_VALUES, activeMembers, activeTiebreakVotes, advance, decide, expireTiebreak, isEnded,
+  memberState, pickWinners, privateState, publicRoom, randomCode, resolveTiebreak, setWinner, startTiebreak,
   topPicks, vetoedIds, withRoomLock,
 } from '../services/roomLogic.js';
 
@@ -76,7 +77,10 @@ function scheduleTiebreak(room, io) {
       if (timers.get(code) !== timer) return;
       timers.delete(code);
       const current = await Room.findOne({ code });
-      if (current && !(await settleExpiredTiebreak(current, io))) scheduleTiebreak(current, io);
+      if (current) {
+        await settleExpiredTiebreak(current, io);
+        scheduleTiebreak(current, io);
+      }
     }).catch((err) => console.error('[tiebreak]', err));
   }, delay);
   timer.unref();
@@ -85,6 +89,7 @@ function scheduleTiebreak(room, io) {
 
 async function commit(req, res, room, member) {
   await saveOutcome(room);
+  scheduleTiebreak(room, req.app.get('io'));
   broadcast(req, room);
   res.json({ room: publicRoom(room), me: member ? privateState(room, member.id) : null });
 }
@@ -114,9 +119,12 @@ async function insertRoom(fields, members, hostMemberId) {
   throw new Error('Could not allocate a room code');
 }
 
+/** Cuisine and genre are chosen by the lobby vote, never by the host's filters. */
+const withoutGroupPick = (category, filters) => ({ ...filters, [category === 'restaurants' ? 'cuisine' : 'genre']: '' });
+
 async function createRoom(user, category, filters) {
   if (!['restaurants', 'movies'].includes(category)) throw httpError(400, 'Choose Restaurants or Movies.');
-  const deck = await lobbyDeck(category, filters);
+  const deck = await lobbyDeck(category, withoutGroupPick(category, filters));
   return insertRoom({ category, ...deck }, [
     { userId: user._id, nickname: user.name.slice(0, 24), avatar: plainAvatar(user) },
   ]);
@@ -141,7 +149,8 @@ router.get('/:code', async (req, res) => {
   await withRoomLock(code, async () => {
     const room = await loadRoom(code);
     const io = req.app.get('io');
-    if (!(await settleExpiredTiebreak(room, io))) scheduleTiebreak(room, io);
+    await settleExpiredTiebreak(room, io);
+    scheduleTiebreak(room, io);
     const member = memberFromRequest(req, room, { required: false });
     res.json({ room: publicRoom(room), me: member ? privateState(room, member.id) : null });
   });
@@ -194,6 +203,71 @@ router.post('/:code/ready', async (req, res) => {
   });
 });
 
+// POST /api/rooms/:code/pick: everyone votes for a cuisine or genre ('' = Anything).
+router.post('/:code/pick', async (req, res) => {
+  const code = normCode(req.params.code);
+  await withRoomLock(code, async () => {
+    const room = await loadRoom(code);
+    const member = memberFromRequest(req, room);
+    if (room.status !== 'lobby') throw httpError(409, 'Votes can only change in the lobby.');
+    const { pick } = req.body || {};
+    const choices = room.category === 'restaurants' ? CUISINES : Object.keys(GENRES);
+    if (pick !== null && pick !== '' && !choices.includes(pick)) {
+      throw httpError(400, `Pick one of the ${room.category === 'restaurants' ? 'cuisines' : 'genres'}.`);
+    }
+    member.pick = pick;
+    await commit(req, res, room, member);
+  });
+});
+
+const PICK_KEY = { restaurants: 'cuisine', movies: 'genre' };
+const DECK_LIMIT = 20;
+
+/**
+ * Rebuild the deck from the lobby vote. One winner filters the deck to it; a tie
+ * mixes the tied choices evenly. If nothing matches, the host's deck stays.
+ */
+async function applyGroupPick(room) {
+  const result = pickWinners(room);
+  if (!result) return;
+  room.groupPick = result;
+  const key = PICK_KEY[room.category];
+  const base = room.toObject().filters;
+  if (result.choices.length === 1 && (base[key] || '') === result.choices[0]) return;
+  const decks = [];
+  for (const choice of result.choices) {
+    try {
+      decks.push(await lobbyDeck(room.category, { ...base, [key]: choice }));
+    } catch (err) {
+      if (err.status !== 422) throw err;
+    }
+  }
+  if (!decks.length) {
+    room.notice = 'Nothing nearby matched the group’s vote, so you’re swiping the host’s original picks.';
+    return;
+  }
+  const seen = new Set();
+  const options = [];
+  for (let i = 0; options.length < DECK_LIMIT && decks.some((d) => i < d.options.length); i += 1) {
+    for (const d of decks) {
+      const o = d.options[i];
+      if (o && !seen.has(o.id) && options.length < DECK_LIMIT) {
+        seen.add(o.id);
+        options.push(o);
+      }
+    }
+  }
+  const [first] = decks;
+  room.set({
+    filters: { ...first.filters, [key]: result.choices.length === 1 ? result.choices[0] : '' },
+    options,
+    source: first.source,
+    notice: first.notice,
+    theatres: first.theatres,
+    theatresNear: first.theatresNear,
+  });
+}
+
 router.post('/:code/filters', async (req, res) => {
   const code = normCode(req.params.code);
   await withRoomLock(code, async () => {
@@ -205,7 +279,7 @@ router.post('/:code/filters', async (req, res) => {
     if (!filters || typeof filters !== 'object' || Array.isArray(filters)) {
       throw httpError(400, 'Send the room filters as an object.');
     }
-    const deck = await lobbyDeck(room.category, filters);
+    const deck = await lobbyDeck(room.category, withoutGroupPick(room.category, filters));
     room.set(deck);
     room.needsFilterEdit = false;
     for (const active of activeMembers(room)) active.ready = false;
@@ -226,6 +300,7 @@ router.post('/:code/start', async (req, res) => {
     if (members.length < 2) throw httpError(409, 'Invite at least one friend before starting.');
     if (members.length > MAX_MEMBERS) throw httpError(409, `Only ${MAX_MEMBERS} people can play at once.`);
     if (members.some((m) => !m.ready)) throw httpError(409, 'Everyone must be ready before starting.');
+    await applyGroupPick(room);
     room.status = 'swiping';
     room.startedAt = new Date();
     await commit(req, res, room, member);
@@ -297,6 +372,7 @@ router.post('/:code/leave', async (req, res) => {
       advance(room);
     }
     await saveOutcome(room);
+    scheduleTiebreak(room, req.app.get('io'));
     await revokeRoomMembership(req.app.get('io'), code, member.id);
     broadcast(req, room);
     res.json({ ok: true });
@@ -311,8 +387,7 @@ router.post('/:code/end', async (req, res) => {
     const member = memberFromRequest(req, room);
     requireHost(room, member);
     if (room.status !== 'swiping') throw httpError(409, 'Swiping isn’t in progress.');
-    room.status = 'results';
-    room.endedAt = new Date();
+    decide(room);
     await commit(req, res, room, member);
   });
 });
@@ -323,7 +398,8 @@ router.get('/:code/results', async (req, res) => {
   await withRoomLock(code, async () => {
     const room = await loadRoom(code);
     const io = req.app.get('io');
-    if (!(await settleExpiredTiebreak(room, io))) scheduleTiebreak(room, io);
+    await settleExpiredTiebreak(room, io);
+    scheduleTiebreak(room, io);
     if (!isEnded(room)) throw httpError(409, 'Results are ready once everyone has finished swiping.');
     const pub = publicRoom(room);
     const byId = (id) => room.options.find((o) => o.id === id);
@@ -400,7 +476,7 @@ router.post('/:code/rematch', async (req, res) => {
     if (!['fresh', 'review', 'preferences'].includes(mode)) throw httpError(400, 'Unknown next round mode.');
     const { category, filters, options, source, notice, theatres, theatresNear } = room.toObject();
     const deck = mode === 'fresh'
-      ? await lobbyDeck(category, filters)
+      ? await lobbyDeck(category, withoutGroupPick(category, filters))
       : { filters, options, source, notice, theatres, theatresNear };
     const members = activeMembers(room).map(({ _id, userId, nickname, avatar }) => ({ _id, userId, nickname, avatar }));
     const next = await insertRoom({

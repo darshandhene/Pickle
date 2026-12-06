@@ -40,6 +40,7 @@ const memberSchema = new Schema(
     nickname: { type: String, required: true, maxlength: 24 },
     avatar: { type: Object }, // copied from the account when a signed-in person joins; guests have none
     ready: { type: Boolean, default: false },
+    pick: { type: String, default: null }, // lobby vote: a cuisine or genre, '' = Anything, null = not voted
     left: { type: Boolean, default: false },
     joinedAt: { type: Date, default: Date.now },
   },
@@ -77,10 +78,11 @@ const roomSchema = new Schema(
     swipes: [swipeSchema],
     winner: {
       optionId: String,
-      reason: { type: String, enum: ['unanimous', 'top-pick', 'tiebreak'] },
+      reason: { type: String, enum: ['unanimous', 'majority', 'top-pick', 'tiebreak'] },
     },
     tiebreak: {
       optionIds: [String],
+      round: Number,
       endsAt: Date,
       votes: [{ _id: false, memberId: String, optionId: String }],
       noVotes: Boolean,
@@ -90,6 +92,8 @@ const roomSchema = new Schema(
     nextRoomCode: String,
     previousRoomCode: String,
     needsFilterEdit: { type: Boolean, default: false },
+    // What the lobby vote chose: one cuisine/genre, or several when tied ('' = Anything).
+    groupPick: { _id: false, choices: [String], votes: Number, voted: Number },
     revision: { type: Number, default: 0 },
   },
   { timestamps: true, minimize: false },

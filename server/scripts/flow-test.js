@@ -85,9 +85,10 @@ assert.equal((await roomAction(code, 'filters', g1.roomToken, { filters: { genre
 for (const rt of [g1.roomToken, g2.roomToken]) assert.equal((await ready(code, rt)).status, 200);
 const update = sock.timeout(3000).emitWithAck('room:subscribe', { code, token: g1.roomToken });
 assert.ok((await update).room.members.every((member) => member.ready));
-const filtered = await roomAction(code, 'filters', host, { filters: { genre: 'Comedy' } });
+const filtered = await roomAction(code, 'filters', host, { filters: { genre: 'Comedy', era: '2010s' } });
 assert.equal(filtered.status, 200, filtered.error);
-assert.equal(filtered.room.filters.genre, 'Comedy');
+assert.equal(filtered.room.filters.era, '2010s');
+assert.equal(filtered.room.filters.genre, '', 'genre is chosen by the lobby vote, not the host');
 deck = filtered.room.options;
 assert.ok(filtered.room.members.every((member) => !member.ready));
 assert.equal((await roomAction(code, 'start', host)).status, 409);
@@ -142,13 +143,18 @@ step('disconnect preserves membership and reconnect restores private state');
 assert.equal((await swipe(host, b, 'super')).status, 409);
 const concurrent = await Promise.all([swipe(g1.roomToken, c, 'like'), swipe(g2.roomToken, c, 'like')]);
 assert.ok(concurrent.every((response) => response.status === 200));
-const last = concurrent.find((response) => response.room.status === 'matched');
-assert.ok(last, 'simultaneous votes should produce a match');
+// Everyone liking a card no longer ends the round: everyone sees every card.
+assert.ok(concurrent.every((response) => response.room.status === 'swiping'));
+let last;
+for (const rt of [host, g1.roomToken, g2.roomToken]) {
+  for (const id of [b, ...deck.slice(3).map((o) => o.id)]) last = await swipe(rt, id, 'dislike');
+}
 assert.equal(last.room.status, 'matched');
 assert.equal(last.room.winner.optionId, c);
+assert.equal(last.room.winner.reason, 'majority');
 await new Promise((r) => setTimeout(r, 300));
 assert.equal(states.at(-1).status, 'matched');
-step('unanimous match broadcast in real time');
+step('everyone swipes the full deck; the majority pick is broadcast in real time');
 
 // Privacy: public state never includes individual swipes
 assert.ok(!JSON.stringify(last.room).includes('"swipes"'));
@@ -175,26 +181,25 @@ for (const rt of [host2, p1.roomToken, p2.roomToken]) assert.equal((await ready(
 assert.equal((await roomAction(code2, 'start', host2)).status, 200);
 const ids = next.room.options.map((o) => o.id);
 for (const [i, id] of ids.entries()) {
-  await call('POST', `/api/rooms/${code2}/swipes`, { roomToken: host2, body: { optionId: id, value: i === 0 ? 'super' : i < 3 ? 'like' : 'dislike' } });
+  await call('POST', `/api/rooms/${code2}/swipes`, { roomToken: host2, body: { optionId: id, value: i < 3 ? 'like' : 'dislike' } });
 }
 let r;
 for (const [i, id] of ids.entries()) {
-  r = await call('POST', `/api/rooms/${code2}/swipes`, { roomToken: p1.roomToken, body: { optionId: id, value: i >= 3 && i < 5 ? 'like' : 'dislike' } });
+  r = await call('POST', `/api/rooms/${code2}/swipes`, { roomToken: p1.roomToken, body: { optionId: id, value: i < 2 ? 'like' : 'dislike' } });
 }
 assert.deepEqual(r.room.progress, { finished: 2, total: 3 });
 for (const optionId of ids) {
   r = await roomAction(code2, 'swipes', p2.roomToken, { optionId, value: 'dislike' });
 }
-assert.equal(r.room.status, 'results');
-assert.equal(r.room.topPicks.length, 5);
-assert.deepEqual([r.room.topPicks[0].optionId, r.room.topPicks[0].score], [ids[0], 2]);
-step('no unanimous match → Top Picks');
+// ids[0] and ids[1] both got 2 yes votes: an automatic revote between just those two.
+assert.equal(r.room.status, 'tiebreak');
+assert.deepEqual(r.room.tiebreak.optionIds, [ids[0], ids[1]]);
+step('tied top picks → automatic revote');
 assert.deepEqual(r.room.progress, { finished: 3, total: 3 });
 assert.ok(r.room.members.every((member) => !('finished' in member) && !('swipedCount' in member)));
 
-const tb = await call('POST', `/api/rooms/${code2}/tiebreak`, { roomToken: host2 });
-assert.equal(tb.room.status, 'tiebreak');
-assert.deepEqual(tb.room.tiebreak.optionIds, r.room.topPicks.slice(0, 2).map((pick) => pick.optionId));
+const tb = r;
+assert.equal((await call('POST', `/api/rooms/${code2}/tiebreak`, { roomToken: host2 })).status, 409);
 const opposing = await roomAction(code2, 'tiebreak/vote', p2.roomToken, { optionId: tb.room.tiebreak.optionIds[0] });
 assert.equal(opposing.me.tiebreakVote, tb.room.tiebreak.optionIds[0]);
 assert.ok(!('votes' in opposing.room.tiebreak));
@@ -206,11 +211,11 @@ const afterVoterLeft = await call('GET', `/api/rooms/${code2}`, { roomToken: p1.
 assert.equal(afterVoterLeft.room.status, 'tiebreak');
 assert.equal(afterVoterLeft.room.tiebreak.voteCount, 1);
 assert.equal(afterVoterLeft.me.tiebreakVote, null);
-const done = await roomAction(code2, 'tiebreak/vote', p1.roomToken, { optionId: tb.room.tiebreak.optionIds[0] });
+const done = await roomAction(code2, 'tiebreak/vote', p1.roomToken, { optionId: tb.room.tiebreak.optionIds[1] });
 assert.equal(done.room.status, 'matched');
 assert.equal(done.room.winner.reason, 'tiebreak');
-assert.equal(done.room.winner.optionId, tb.room.tiebreak.optionIds[0]);
-step('two-finalist tie-break rejects duplicate votes and resolves a tied vote by rank');
+assert.equal(done.room.winner.optionId, tb.room.tiebreak.optionIds[1]);
+step('revote rejects duplicate votes, ignores people who left, and the majority wins');
 
 const hist = await call('GET', '/api/history', { token });
 assert.equal(hist.sessions.length, 2);
@@ -260,9 +265,10 @@ for (const rt of [prefsRound.roomToken, prefGuest.roomToken]) assert.equal((awai
 assert.equal((await roomAction(prefCode, 'start', prefsRound.roomToken)).status, 200);
 const onlyPick = updatedDeck.room.options[0].id;
 assert.equal((await roomAction(prefCode, 'swipes', prefsRound.roomToken, { optionId: onlyPick, value: 'like' })).status, 200);
-assert.equal((await roomAction(prefCode, 'end', prefsRound.roomToken)).room.topPicks.length, 1);
+const endedEarly = await roomAction(prefCode, 'end', prefsRound.roomToken);
+assert.equal(endedEarly.room.status, 'matched');
+assert.equal(endedEarly.room.winner.optionId, onlyPick);
 assert.equal((await roomAction(prefCode, 'tiebreak', prefsRound.roomToken)).status, 409);
-assert.equal((await roomAction(prefCode, 'finalize', prefsRound.roomToken)).room.winner.optionId, onlyPick);
 step('review preserves the deck, all-pass produces no picks, and preference recovery requires a saved edit');
 
 // Both preview URLs use the same discovery service as room creation.

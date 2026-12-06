@@ -10,8 +10,9 @@ import Icon from '../../components/Icon.jsx';
 import Theatres from '../../components/Theatres.jsx';
 
 const HEADLINE = {
+  majority: { lead: 'Majority', accent: 'wins.', sub: 'Most of your group said yes' },
   unanimous: { lead: 'It’s a', accent: 'match.', sub: 'It’s unanimous · everyone said yes' },
-  tiebreak: { lead: 'We have a', accent: 'winner.', sub: 'Decided by tie-breaker' },
+  tiebreak: { lead: 'We have a', accent: 'winner.', sub: 'Decided by a revote' },
   'top-pick': { lead: 'Decision', accent: 'made.', sub: 'Your group’s top pick' },
 };
 
@@ -68,7 +69,12 @@ export default function Match({ room, derived, rematch, joinNextRound }) {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const option = derived.optionById(room.winner.optionId);
-  const head = HEADLINE[room.winner.reason] || HEADLINE.unanimous;
+  const base = HEADLINE[room.winner.reason] || HEADLINE.unanimous;
+  const { yes, of } = room.winner;
+  const head =
+    room.winner.reason === 'majority' && of
+      ? { ...base, sub: yes === of ? 'Everyone said yes' : `${yes} of ${of} said yes · the most votes` }
+      : base;
   const isMovie = room.category === 'movies';
 
   // One short haptic on the reveal, in the same frame as the animation (ignored where unsupported).

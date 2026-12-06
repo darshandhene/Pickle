@@ -9,6 +9,27 @@ import { useToast } from '../../lib/toast.jsx';
  * Swipes are optimistic: the card leaves at once and comes back only if the
  * server rejects it.
  */
+/**
+ * Each person swipes the same cards in their own random order. The order is
+ * seeded by the room and the person, so a reload or reconnect keeps it.
+ */
+function personalOrder(options, seedText) {
+  let h = 2166136261;
+  for (let i = 0; i < seedText.length; i += 1) h = Math.imul(h ^ seedText.charCodeAt(i), 16777619);
+  const rand = () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const out = [...options];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
 export function useRoom(code) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -150,12 +171,16 @@ export function useRoom(code) {
     [act],
   );
 
+  const options = room?.options;
+  const meId = me?.id;
+  const myOrder = useMemo(() => (options && meId ? personalOrder(options, `${code}:${meId}`) : []), [options, meId, code]);
+
   const derived = useMemo(() => {
     if (!room || !me) return null;
     const swipes = [...me.swipes, ...pending.filter((p) => !me.swipes.some((s) => s.optionId === p.optionId))];
     const vetoed = new Set([...room.vetoed, ...swipes.filter((s) => s.value === 'veto').map((s) => s.optionId)]);
     const swiped = new Set(swipes.map((s) => s.optionId));
-    const remaining = room.options.filter((o) => !vetoed.has(o.id) && !swiped.has(o.id));
+    const remaining = myOrder.filter((o) => !vetoed.has(o.id) && !swiped.has(o.id));
     const deckTotal = room.options.filter((o) => !vetoed.has(o.id) || swiped.has(o.id)).length;
     return {
       remaining,
@@ -166,7 +191,7 @@ export function useRoom(code) {
       isHost: room.hostMemberId === me.id,
       optionById: (id) => room.options.find((o) => o.id === id),
     };
-  }, [room, me, pending]);
+  }, [room, me, pending, myOrder]);
 
   const leave = useCallback(async () => {
     if (await act('/leave')) {

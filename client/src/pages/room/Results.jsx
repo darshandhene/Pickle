@@ -45,10 +45,10 @@ export default function Results({ room, derived, act, rematch, joinNextRound }) 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <div className="text-center">
-        <h1 className="text-5xl">No perfect match, but close!</h1>
+        <h1 className="text-5xl">Your group’s top picks</h1>
         <p className="text-label-3">
           {room.tiebreakNoVotes
-            ? 'The tie-breaker ended without votes. The host can choose a Top Pick or try again.'
+            ? 'Nobody voted in the revote. The host can choose a pick or start another revote.'
             : 'Here are your group’s Top Picks. Super Likes count double.'}
         </p>
       </div>
@@ -101,9 +101,9 @@ export default function Results({ room, derived, act, rematch, joinNextRound }) 
             <p className="font-semibold">Still can’t decide?</p>
             <Button size="lg" onClick={() => run('tb', '/tiebreak')} loading={busy === 'tb'} disabled={Boolean(busy)}>
               <Icon name="timer" />
-              30-second tie-breaker
+              30-second revote
             </Button>
-            <p className="text-xs text-label-3">Everyone votes once between the top two. If votes are tied, the higher-ranked pick wins.</p>
+            <p className="text-xs text-label-3">Everyone votes once between the tied picks (or the top two). Still tied? You revote again.</p>
           </Card>
         )
       ) : (

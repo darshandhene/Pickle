@@ -8,6 +8,7 @@ import { useToast } from '../../lib/toast.jsx';
 import Icon from '../../components/Icon.jsx';
 import Theatres from '../../components/Theatres.jsx';
 import LobbyFilters from './LobbyFilters.jsx';
+import LobbyPick from './LobbyPick.jsx';
 
 const LOBBY_PHOTO = {
   restaurants: 'https://images.unsplash.com/photo-1516211697506-8360dbcfe9a4?auto=format&fit=crop&w=1400&q=80',
@@ -141,6 +142,7 @@ export default function Lobby({ room, me, derived, act }) {
           )}
         </div>
       </Card>
+      <LobbyPick room={room} me={me} act={act} />
       {derived.isHost && editing && <LobbyFilters room={room} act={act} onClose={() => setEditing(false)} />}
       <Theatres room={room} className="md:col-span-2" />
     </div>

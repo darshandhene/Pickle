@@ -92,6 +92,13 @@ function RoomView({ code }) {
           )}
         </div>
       </div>
+      {room.groupPick && room.status === 'swiping' && (
+        <p className="rounded-xl bg-pickle-50 px-4 py-2 text-center text-sm font-semibold text-pickle-800" role="status">
+          {room.groupPick.choices.length === 1
+            ? `The group picked ${room.groupPick.choices[0] || 'Anything'} (${room.groupPick.votes} of ${room.groupPick.voted} votes).`
+            : `Tied vote: a mix of ${room.groupPick.choices.map((c) => c || 'Anything').join(' and ')}.`}
+        </p>
+      )}
       {room.notice && room.status === 'lobby' && (
         <p className="rounded-xl bg-amber-400/10 px-4 py-2 text-sm text-amber-200 ring-1 ring-amber-400/25">{room.notice}</p>
       )}

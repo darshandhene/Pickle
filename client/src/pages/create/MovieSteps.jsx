@@ -2,7 +2,6 @@ import { Chip } from '../../components/ui.jsx';
 import AreaPicker from '../../components/AreaPicker.jsx';
 import { SERVICES, ServiceTile } from '../../components/Services.jsx';
 import { assetUrl } from '../../lib/api.js';
-import { GENRES } from '../../lib/constants.js';
 
 const KM_PER_MI = 1.609344;
 const THEATRE_PHOTO = 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=900&q=75';
@@ -141,19 +140,9 @@ export function MovieGenreFilters({ f, set }) {
   return (
     <>
         <OriginalLanguage value={f.language} onChange={(language) => set({ language })} />
-        <fieldset className="space-y-3">
-          <legend className="text-sm font-semibold text-ink/80">Genre</legend>
-          <div className="flex flex-wrap gap-2">
-            <Chip selected={!f.genre} onClick={() => set({ genre: '' })}>
-              Surprise us
-            </Chip>
-            {GENRES.map((g) => (
-              <Chip key={g} selected={f.genre === g} onClick={() => set({ genre: g })}>
-                {g}
-              </Chip>
-            ))}
-          </div>
-        </fieldset>
+        <p className="rounded-2xl bg-white/4 px-4 py-3 text-sm text-label-2 ring-1 ring-line">
+          Genre is decided together: everyone in the room, you included, votes on it in the lobby.
+        </p>
     </>
   );
 }
