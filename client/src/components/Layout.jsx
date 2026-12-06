@@ -72,7 +72,14 @@ export default function Layout() {
         </div>
       </header>
       <main id="main" className={isHome ? 'flex-1' : `mx-auto ${isRoom ? '' : 'w-full'} ${width} flex-1 pt-8 pb-16`}>
-        <Outlet />
+        {/* Pages settle in on navigation. Home has its own hero entrance, so it skips this. */}
+        {isHome ? (
+          <Outlet />
+        ) : (
+          <div key={pathname} className="view-enter">
+            <Outlet />
+          </div>
+        )}
       </main>
     </div>
   );

@@ -62,7 +62,7 @@ export function RestaurantFinal({ f, set }) {
       <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
         <span>
           <span className="field-label block">Open now</span>
-          <span className="mt-0.5 block text-[0.8125rem] text-label-3">Only places serving right now</span>
+          <span className="mt-0.5 block text-xs text-label-3">Only places serving right now</span>
         </span>
         <input
           type="checkbox"

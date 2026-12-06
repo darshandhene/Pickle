@@ -26,7 +26,7 @@ export default function ConfirmDialog({ open, eyebrow, title, children, confirmL
       <div className="space-y-4 p-6">
         <div>
           {eyebrow && <p className="eyebrow mb-2 text-label-3">{eyebrow}</p>}
-          <h2 id="confirm-title" className="text-4xl">
+          <h2 id="confirm-title" className="text-heading">
             {title}
           </h2>
         </div>

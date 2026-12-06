@@ -53,7 +53,7 @@ export default function History() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-5xl">History</h1>
+        <h1 className="text-title">History</h1>
         <Segmented
           label="Show"
           value={tab}

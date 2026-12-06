@@ -22,7 +22,7 @@ export default function Results({ room, derived, act, rematch, joinNextRound }) 
     };
     return (
       <Card className="mx-auto max-w-md space-y-4 text-center">
-        <h1 className="text-4xl">No picks this round</h1>
+        <h1 className="text-heading">No picks this round</h1>
         <p className="text-label-3">Your group ran out of options with votes in favor.</p>
         {room.nextRoomCode ? (
           <Button onClick={() => joinNextRound(room.nextRoomCode)}>Join the next round</Button>
@@ -45,7 +45,7 @@ export default function Results({ room, derived, act, rematch, joinNextRound }) 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <div className="text-center">
-        <h1 className="text-5xl">Your group’s top picks</h1>
+        <h1 className="text-title">Your group’s top picks</h1>
         <p className="text-label-3">
           {room.tiebreakNoVotes
             ? 'Nobody voted in the revote. The host can choose a pick or start another revote.'

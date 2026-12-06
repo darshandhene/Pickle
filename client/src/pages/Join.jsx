@@ -44,7 +44,7 @@ export default function Join() {
     return (
       <div className="mx-auto max-w-md pt-6">
         <Card className="space-y-4 p-8">
-          <h1 className="text-5xl">Join a room</h1>
+          <h1 className="text-title">Join a room</h1>
           <form
             className="space-y-4"
             onSubmit={(e) => {
@@ -103,7 +103,7 @@ export default function Join() {
               <div className="mb-2 text-5xl" aria-hidden="true">
                 {cat.emoji}
               </div>
-              <h1 className="text-4xl">
+              <h1 className="text-heading">
                 {host ? `${host.nickname} invited you` : 'You’re invited'}
               </h1>
               <p className="text-label-3">

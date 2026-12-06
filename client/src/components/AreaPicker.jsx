@@ -78,7 +78,7 @@ export default function AreaPicker({ f, set, onError, tuneRadius = false }) {
             Meet in the middle
           </Chip>
         </div>
-        <p className="text-[0.8125rem] text-label-3" aria-live="polite">
+        <p className="text-xs text-label-3" aria-live="polite">
           {hint}
         </p>
       </fieldset>

@@ -56,7 +56,7 @@ function RoomView({ code }) {
         <p className="text-4xl" aria-hidden="true">
           🚪
         </p>
-        <h1 className="text-4xl">This room is closed</h1>
+        <h1 className="text-heading">This room is closed</h1>
         <Link to="/" className="font-semibold text-pickle-700 hover:underline">
           Back home
         </Link>
@@ -102,7 +102,10 @@ function RoomView({ code }) {
       {room.notice && room.status === 'lobby' && (
         <p className="rounded-xl bg-amber-400/10 px-4 py-2 text-sm text-amber-200 ring-1 ring-amber-400/25">{room.notice}</p>
       )}
-      {view}
+      {/* Each stage of the room (lobby, swiping, results…) settles in, instead of snapping. */}
+      <div key={room.status === 'swiping' && !r.derived.remaining.length ? 'waiting' : room.status} className="view-enter">
+        {view}
+      </div>
       <DiscoveryCredits source={room.source} theatres={Boolean(room.theatres.length)} />
       <ConfirmDialog
         open={confirmLeave}

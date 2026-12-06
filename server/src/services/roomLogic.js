@@ -111,7 +111,6 @@ export function advance(room) {
   return null;
 }
 
-export const MAX_REVOTE_ROUNDS = 3;
 const MAX_FINALISTS = 6;
 
 /**
@@ -173,13 +172,12 @@ export function resolveTiebreak(room) {
   for (const vote of submitted) counts.set(vote.optionId, counts.get(vote.optionId) + 1);
   const most = Math.max(...counts.values());
   const tied = ids.filter((id) => counts.get(id) === most);
-  if (tied.length > 1 && (room.tiebreak.round || 1) < MAX_REVOTE_ROUNDS) {
-    // Still tied: revote between just the options that shared the most votes.
+  if (tied.length > 1) {
+    // Still tied: revote between just the options that shared the most votes,
+    // as many rounds as it takes until one of them wins outright.
     startRevote(room, tied, (room.tiebreak.round || 1) + 1);
     return;
   }
-  // One clear winner, or still tied after the last round: the higher-ranked
-  // option from swiping wins (finalists are stored in that order).
   setWinner(room, tied[0], 'tiebreak');
 }
 

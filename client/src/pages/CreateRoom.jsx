@@ -91,7 +91,7 @@ function RoomSoFar({ step, category, f, preview, noun }) {
     return (
       <div className="rounded-[1.5rem] bg-white/4 p-5 ring-1 ring-line">
         <p className="font-serif text-[1.35rem] leading-tight">One room, everyone’s say.</p>
-        <ul className="mt-3 space-y-1.5 text-[0.8125rem] text-label-2">
+        <ul className="mt-3 space-y-1.5 text-xs text-label-2">
           <li>Private, up to 12 people</li>
           <li>Guests join without an account</li>
           <li>Everyone swipes on their own phone</li>
@@ -132,9 +132,9 @@ function RoomSoFar({ step, category, f, preview, noun }) {
           </span>
         </p>
         {total > preview.count && (
-          <p className="mt-1.5 text-[0.8125rem] text-label-3">Your group swipes through {preview.count} of them.</p>
+          <p className="mt-1.5 text-xs text-label-3">Your group swipes through {preview.count} of them.</p>
         )}
-        <dl className="mt-3.5 space-y-1.5 border-t border-line pt-3.5 text-[0.8125rem]">
+        <dl className="mt-3.5 space-y-1.5 border-t border-line pt-3.5 text-xs">
           {rows.map(([k, v]) => (
             <div key={k} className="flex items-baseline justify-between gap-4">
               <dt className="text-label-3">{k}</dt>
@@ -283,7 +283,7 @@ export default function CreateRoom() {
               {/* A fine line joins each step to the next. */}
               {i < STEPS.length - 1 && <span aria-hidden="true" className={`absolute top-9 bottom-1 left-4 w-px ${i < step ? 'bg-pickle-500/45' : 'bg-white/12'}`} />}
               <span
-                className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-[0.8125rem] font-medium tabular-nums ${
+                className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-medium tabular-nums ${
                   i < step ? 'bg-pickle-500/20 text-pickle-700' : i === step ? 'bg-paper text-canvas shadow-[0_0_0_4px_rgb(217_160_99/0.18)]' : 'ring-1 ring-current'
                 }`}
               >
@@ -291,7 +291,7 @@ export default function CreateRoom() {
               </span>
               <span>
                 <span className="block pt-1 text-[0.9375rem] font-medium leading-tight">{s.title}</span>
-                <span className="mt-0.5 block text-[0.8125rem] text-label-3">{s.hint}</span>
+                <span className="mt-0.5 block text-xs text-label-3">{s.hint}</span>
               </span>
             </li>
           ))}
@@ -331,7 +331,7 @@ export default function CreateRoom() {
             {...slide(dir)}
             ref={headingRef}
             tabIndex={-1}
-            className="text-[2.2rem] leading-[1.05] outline-none sm:text-[2.6rem] md:text-[3.25rem]"
+            className="text-title outline-none"
           >
             {headings[step]}
           </motion.h1>

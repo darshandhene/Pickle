@@ -37,7 +37,7 @@ export default function Profile() {
   return (
     <form onSubmit={save} className="mx-auto max-w-2xl space-y-6">
       <div>
-        <h1 className="text-5xl">Your profile</h1>
+        <h1 className="text-title">Your profile</h1>
         <p className="text-label-3">These preferences pre-fill the filters whenever you start a room.</p>
       </div>
       <Card className="space-y-4">

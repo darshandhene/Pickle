@@ -17,7 +17,7 @@ export default function Waiting({ room, derived, act, undo }) {
         🥒
       </motion.div>
       <div>
-        <h1 className="text-4xl">You’re all done!</h1>
+        <h1 className="text-heading">You’re all done!</h1>
         <p className="mt-1 text-label-3">The winner is revealed once everyone has swiped every card. Most votes wins.</p>
       </div>
       <GroupProgress room={room} />

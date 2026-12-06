@@ -57,7 +57,7 @@ export default function DetailsDialog({ option, category, onClose, onVote }) {
           <div className="space-y-4 overflow-y-auto p-6">
             <div>
               <p className="eyebrow text-label-3">{option.subtitle}</p>
-              <h2 id="details-title" className="mt-2 text-5xl">
+              <h2 id="details-title" className="mt-2 text-title">
                 {option.title}
               </h2>
             </div>

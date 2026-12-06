@@ -21,7 +21,7 @@ export default function LobbyFilters({ room, act, onClose }) {
 
   return (
     <Card className="md:col-span-2">
-      <h2 className="mb-4 text-3xl">Edit room filters</h2>
+      <h2 className="mb-4 text-heading">Edit room filters</h2>
       <form onSubmit={save} className="space-y-5">
         <fieldset disabled={saving} className="space-y-6">
           {restaurants ? (

@@ -42,7 +42,7 @@ export default function Tiebreak({ room, me, derived, act, refresh }) {
         >
           {seconds}
         </p>
-        <h1 className="text-5xl">{room.tiebreak.round > 1 ? `Still tied! Revote ${room.tiebreak.round}` : 'It’s a tie! Revote'}</h1>
+        <h1 className="text-title">{room.tiebreak.round > 1 ? `Still tied! Revote ${room.tiebreak.round}` : 'It’s a tie! Revote'}</h1>
         <p className="text-label-3" role="status" aria-live="polite">
           {myVote
             ? `Vote locked in. ${room.tiebreak.voteCount} of ${room.members.length} voted.`

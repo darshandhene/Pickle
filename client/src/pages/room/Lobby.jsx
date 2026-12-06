@@ -197,7 +197,7 @@ export default function Lobby({ room, me, derived, act }) {
           </ul>
           <div className="pk-between pk-choice">
             <span>Your vote</span>
-            <strong>{hasVoted ? labelOf(myVote) : `Choose a ${noun}`}</strong>
+            <strong key={hasVoted ? `v-${myVote}` : 'none'}>{hasVoted ? labelOf(myVote) : `Choose a ${noun}`}</strong>
           </div>
           <button
             type="button"
