@@ -42,6 +42,8 @@ const memberSchema = new Schema(
     ready: { type: Boolean, default: false },
     pick: { type: String, default: null }, // lobby vote: a cuisine or genre, '' = Anything, null = not voted
     left: { type: Boolean, default: false },
+    // Swiped left on everything: they get one look at what the others liked before the result.
+    secondLookDone: { type: Boolean, default: false },
     joinedAt: { type: Date, default: Date.now },
   },
   { _id: true },
@@ -78,7 +80,10 @@ const roomSchema = new Schema(
     swipes: [swipeSchema],
     winner: {
       optionId: String,
-      reason: { type: String, enum: ['unanimous', 'majority', 'top-pick', 'tiebreak'] },
+      reason: { type: String, enum: ['unanimous', 'majority', 'top-pick', 'tiebreak', 'pickle'] },
+      // When Pickle picked: the tied finalists, and why this one won (open, closer, rating, coin).
+      between: { type: [String], default: undefined },
+      why: String,
     },
     tiebreak: {
       optionIds: [String],
@@ -86,7 +91,11 @@ const roomSchema = new Schema(
       endsAt: Date,
       votes: [{ _id: false, memberId: String, optionId: String }],
       noVotes: Boolean,
+      // Still tied after a revote: the timer stops and the group chooses "Revote again" or "Let Pickle pick".
+      stalled: Boolean,
     },
+    // While someone takes their second look, the result waits until this time at most.
+    secondLookEndsAt: Date,
     startedAt: Date,
     endedAt: Date,
     nextRoomCode: String,

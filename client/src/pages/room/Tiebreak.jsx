@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { OptionArt, OptionFacts } from '../../components/OptionCard.jsx';
+import { Button } from '../../components/ui.jsx';
 
 function useCountdown(endsAt) {
   const [left, setLeft] = useState(() => Math.max(0, new Date(endsAt) - Date.now()));
@@ -10,10 +11,22 @@ function useCountdown(endsAt) {
   return Math.ceil(left / 1000);
 }
 
-export default function Tiebreak({ room, me, derived, act, refresh }) {
+function Revote({ room, me, derived, act, refresh }) {
   const seconds = useCountdown(room.tiebreak.endsAt);
   const [voting, setVoting] = useState(null);
-  const myVote = me.tiebreakVote || voting;
+  // A new revote round arrives over the live connection, which doesn't carry your own vote,
+  // so the last vote we know of is from the round before. Ignore it until a fresh read lands.
+  const [round, setRound] = useState(room.tiebreak.endsAt);
+  const [staleVote, setStaleVote] = useState(me.tiebreakVote);
+  if (round !== room.tiebreak.endsAt) {
+    setRound(room.tiebreak.endsAt);
+    setVoting(null);
+    setStaleVote(me.tiebreakVote);
+  }
+  useEffect(() => {
+    if (staleVote) void refresh().finally(() => setStaleVote(null));
+  }, [staleVote, refresh]);
+  const myVote = (staleVote ? null : me.tiebreakVote) || voting;
 
   // If the timer ran out and no live update arrived, re-fetch (the server settles expired votes on read).
   useEffect(() => {
@@ -76,4 +89,56 @@ export default function Tiebreak({ room, me, derived, act, refresh }) {
       </div>
     </div>
   );
+}
+
+/** Still tied after a revote: the clock stops and anyone can revote again or hand it to Pickle. */
+function Stalled({ room, derived, act }) {
+  const [busy, setBusy] = useState(null);
+  const ids = room.tiebreak.optionIds;
+  const choose = async (choice) => {
+    setBusy(choice);
+    await act('/tiebreak/decide', { choice });
+    setBusy(null);
+  };
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <div className="space-y-2 text-center">
+        <h1 className="text-title">Still tied</h1>
+        <p className="text-label-2" role="status">
+          {room.tiebreak.round} revotes and you’re still split. Try once more, or let Pickle pick for you.
+        </p>
+      </div>
+      <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${ids.length > 2 ? 'lg:grid-cols-3' : ''}`}>
+        {ids.map((id) => {
+          const o = derived.optionById(id);
+          return (
+            <div key={id} className="overflow-hidden rounded-3xl bg-surface text-left ring-1 ring-line">
+              <OptionArt option={o} className="h-24 w-full sm:h-36" />
+              <div className="space-y-1 p-3 sm:p-4">
+                <p className="font-bold">{o.title}</p>
+                <OptionFacts option={o} category={room.category} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-center">
+        <Button variant="secondary" size="lg" onClick={() => choose('revote')} loading={busy === 'revote'} disabled={Boolean(busy)}>
+          Revote again
+        </Button>
+        <Button size="lg" onClick={() => choose('pickle')} loading={busy === 'pickle'} disabled={Boolean(busy)}>
+          Let Pickle pick
+        </Button>
+      </div>
+      <p className="text-center text-sm text-label-3">
+        {room.category === 'restaurants'
+          ? 'Pickle picks the one that’s open now, then the closer one, then the better rated. If nothing settles it, it flips a coin.'
+          : 'Pickle picks the better-rated film. If they’re about even, it flips a coin.'}
+      </p>
+    </div>
+  );
+}
+
+export default function Tiebreak(props) {
+  return props.room.tiebreak.stalled ? <Stalled {...props} /> : <Revote {...props} />;
 }

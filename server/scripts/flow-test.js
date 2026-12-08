@@ -197,6 +197,13 @@ assert.deepEqual(r.room.progress, { finished: 2, total: 3 });
 for (const optionId of ids) {
   r = await roomAction(code2, 'swipes', p2.roomToken, { optionId, value: 'dislike' });
 }
+// p2 liked nothing while the others did: one second look at their likes before the result.
+assert.equal(r.room.status, 'swiping');
+assert.deepEqual(r.room.secondLook.memberIds, [p2.me.id]);
+assert.ok(r.room.secondLook.optionIds.includes(ids[0]) && r.room.secondLook.optionIds.includes(ids[1]));
+assert.equal((await roomAction(code2, 'second-look', p1.roomToken, { optionIds: [] })).status, 409, 'only the person who passed answers');
+r = await roomAction(code2, 'second-look', p2.roomToken, { optionIds: [] }); // "Fine, they choose"
+step('passed on everything → second look, then the others decide');
 // ids[0] and ids[1] both got 2 yes votes: an automatic revote between just those two.
 assert.equal(r.room.status, 'tiebreak');
 assert.deepEqual(r.room.tiebreak.optionIds, [ids[0], ids[1]]);

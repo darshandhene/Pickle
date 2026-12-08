@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import OptionCard from '../../components/OptionCard.jsx';
+import OptionCard, { OptionArt } from '../../components/OptionCard.jsx';
+import { distanceLabel } from '../../lib/format.js';
 import { Button, buttonClass } from '../../components/ui.jsx';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -14,7 +15,68 @@ const HEADLINE = {
   unanimous: { lead: 'It’s a', accent: 'match.', sub: 'It’s unanimous · everyone said yes' },
   tiebreak: { lead: 'We have a', accent: 'winner.', sub: 'Decided by a revote' },
   'top-pick': { lead: 'Decision', accent: 'made.', sub: 'Your group’s top pick' },
+  pickle: { lead: 'Pickle', accent: 'picked.', sub: 'Still tied, so Pickle chose' },
 };
+
+// Why Pickle settled a stalled tie the way it did.
+const WHY = {
+  open: () => 'The only one open right now',
+  closer: (o) => `The closest${o.distanceKm != null ? `, ${distanceLabel(o.distanceKm)} away` : ''}`,
+  rating: (o) => `The better rated${o.rating ? `, ${o.rating}★` : ''}`,
+  coin: () => 'Still tied, so Pickle flipped a coin',
+};
+
+// The highlight slows as it goes, like a spinner winding down, and lands on the winner.
+const REVEAL_STEPS = [80, 90, 100, 115, 135, 160, 195, 240, 300, 380];
+const REVEAL_HOLD = 650;
+
+/** A short coin-flip: the highlight hops between the finalists and settles on Pickle's pick. */
+function PickleReveal({ room, derived, onDone }) {
+  const ids = room.winner.between;
+  const winnerAt = Math.max(0, ids.indexOf(room.winner.optionId));
+  const last = REVEAL_STEPS.length - 1;
+  const at = (k) => (((winnerAt - (last - k)) % ids.length) + ids.length) % ids.length;
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const t = setTimeout(() => (step < last ? setStep(step + 1) : onDone()), step < last ? REVEAL_STEPS[step] : REVEAL_HOLD);
+    return () => clearTimeout(t);
+  }, [step, last, onDone]);
+  const active = ids[at(step)];
+  return (
+    <div className="mx-auto max-w-3xl space-y-6 text-center">
+      <h1 className="text-heading" role="status">
+        Pickle is choosing…
+      </h1>
+      <div className={`grid grid-cols-2 gap-4 ${ids.length > 2 ? 'lg:grid-cols-3' : ''}`} aria-hidden="true">
+        {ids.map((id) => {
+          const o = derived.optionById(id);
+          const on = id === active;
+          return (
+            <div
+              key={id}
+              className={`overflow-hidden rounded-3xl bg-surface text-left ring-4 transition-[transform,opacity,box-shadow] duration-150 ease-out ${
+                on ? 'scale-[1.03] opacity-100 ring-pickle-500' : 'scale-[0.97] opacity-45 ring-transparent'
+              }`}
+            >
+              <OptionArt option={o} className="h-28 w-full" />
+              <p className="p-3 font-bold">{o.title}</p>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export default function Match(props) {
+  const reduce = useReducedMotion();
+  const { room } = props;
+  // Play the coin-flip only right after Pickle picks, not when someone opens the result later.
+  const fresh = room.winner.reason === 'pickle' && room.winner.between?.length > 1 && Date.now() - new Date(room.endedAt) < 8000;
+  const [revealing, setRevealing] = useState(fresh && !reduce);
+  const done = useCallback(() => setRevealing(false), []);
+  return revealing ? <PickleReveal {...props} onDone={done} /> : <MatchView {...props} />;
+}
 
 function Confetti() {
   const reduce = useReducedMotion();
@@ -63,7 +125,7 @@ function LinkButton({ href, children }) {
   );
 }
 
-export default function Match({ room, derived, rematch, joinNextRound }) {
+function MatchView({ room, me, derived, rematch, joinNextRound }) {
   const { user } = useAuth();
   const toast = useToast();
   const [saved, setSaved] = useState(false);
@@ -71,10 +133,20 @@ export default function Match({ room, derived, rematch, joinNextRound }) {
   const option = derived.optionById(room.winner.optionId);
   const base = HEADLINE[room.winner.reason] || HEADLINE.unanimous;
   const { yes, of } = room.winner;
-  const head =
-    room.winner.reason === 'majority' && of
-      ? { ...base, sub: yes === of ? 'Everyone said yes' : `${yes} of ${of} said yes · the most votes` }
-      : base;
+  let head = base;
+  if (room.winner.reason === 'majority' && of) head = { ...base, sub: yes === of ? 'Everyone said yes' : `${yes} of ${of} said yes · the most votes` };
+  // Half or fewer said yes: say who chose it, instead of calling it a majority.
+  if (room.winner.reason === 'majority' && of && yes * 2 <= of && room.winner.yesBy?.length) {
+    const names = room.winner.yesBy.map((p) => (p.id === me?.id ? 'you' : p.nickname));
+    const list = names.length < 2 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+    const solo = names.length === 1;
+    head = {
+      lead: solo ? (names[0] === 'you' ? 'Your' : `${names[0]}’s`) : 'Top',
+      accent: 'pick.',
+      sub: solo ? `Only ${list} said yes` : `${list[0].toUpperCase()}${list.slice(1)} said yes · the most votes`,
+    };
+  }
+  if (room.winner.reason === 'pickle' && WHY[room.winner.why]) head = { ...base, sub: WHY[room.winner.why](option) };
   const isMovie = room.category === 'movies';
 
   // One short haptic on the reveal, in the same frame as the animation (ignored where unsupported).

@@ -8,7 +8,7 @@ import { formatDate } from '../lib/format.js';
 import { useToast } from '../lib/toast.jsx';
 import Icon from '../components/Icon.jsx';
 
-const REASON = { unanimous: 'Match', majority: 'Majority', tiebreak: 'Revote', 'top-pick': 'Top pick' };
+const REASON = { unanimous: 'Match', majority: 'Majority', tiebreak: 'Revote', 'top-pick': 'Top pick', pickle: 'Pickle picked' };
 
 function Empty({ emoji, title, children }) {
   return (

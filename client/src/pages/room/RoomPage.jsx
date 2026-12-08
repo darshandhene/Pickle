@@ -9,6 +9,7 @@ import { useRoom } from './useRoom.js';
 import Lobby from './Lobby.jsx';
 import Swiping from './Swiping.jsx';
 import Waiting from './Waiting.jsx';
+import SecondLook from './SecondLook.jsx';
 import Results from './Results.jsx';
 import Tiebreak from './Tiebreak.jsx';
 import Match from './Match.jsx';
@@ -45,7 +46,9 @@ function RoomView({ code }) {
   const canLeave = ['lobby', 'swiping', 'tiebreak'].includes(room.status);
 
   let view;
+  const lookingAgain = room.status === 'swiping' && Boolean(r.me && room.secondLook?.memberIds.includes(r.me.id));
   if (room.status === 'lobby') view = <Lobby {...props} />;
+  else if (lookingAgain) view = <SecondLook {...props} />;
   else if (room.status === 'swiping') view = r.derived.remaining.length ? <Swiping {...props} /> : <Waiting {...props} />;
   else if (room.status === 'results') view = <Results {...props} />;
   else if (room.status === 'tiebreak') view = <Tiebreak {...props} />;
@@ -103,7 +106,7 @@ function RoomView({ code }) {
         <p className="rounded-xl bg-amber-400/10 px-4 py-2 text-sm text-amber-200 ring-1 ring-amber-400/25">{room.notice}</p>
       )}
       {/* Each stage of the room (lobby, swiping, results…) settles in, instead of snapping. */}
-      <div key={room.status === 'swiping' && !r.derived.remaining.length ? 'waiting' : room.status} className="view-enter">
+      <div key={lookingAgain ? 'second-look' : room.status === 'swiping' && !r.derived.remaining.length ? 'waiting' : room.status} className="view-enter">
         {view}
       </div>
       <DiscoveryCredits source={room.source} theatres={Boolean(room.theatres.length)} />

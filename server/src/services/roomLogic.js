@@ -5,6 +5,8 @@ import { randomInt } from 'node:crypto';
 
 export const SWIPE_VALUES = ['like', 'dislike', 'super', 'veto'];
 export const TIEBREAK_SECONDS = 30;
+export const SECOND_LOOK_SECONDS = 60;
+const SECOND_LOOK_CARDS = 6;
 export const MAX_MEMBERS = 8;
 const ENDED = new Set(['results', 'tiebreak', 'matched', 'closed']);
 
@@ -88,9 +90,9 @@ export function topPicks(room, limit = 5) {
     .map(({ rating, ...rest }) => rest);
 }
 
-export function setWinner(room, optionId, reason) {
+export function setWinner(room, optionId, reason, extra = {}) {
   room.status = 'matched';
-  room.winner = { optionId, reason };
+  room.winner = { optionId, reason, ...extra };
   room.endedAt = new Date();
 }
 
@@ -107,8 +109,58 @@ export function advance(room) {
     room.endedAt = new Date();
     return 'closed';
   }
-  if (active.every((m) => memberState(room, m.id).finished)) return decide(room);
-  return null;
+  if (!active.every((m) => memberState(room, m.id).finished)) {
+    room.secondLookEndsAt = undefined;
+    return null;
+  }
+  if (pendingSecondLook(room).length) {
+    if (!room.secondLookEndsAt) room.secondLookEndsAt = new Date(Date.now() + SECOND_LOOK_SECONDS * 1000);
+    return null;
+  }
+  room.secondLookEndsAt = undefined;
+  return decide(room);
+}
+
+const yesCount = (room, memberId) =>
+  memberSwipes(room, memberId).filter((s) => s.value === 'like' || s.value === 'super').length;
+
+/** The cards the others liked, best first: what someone who liked nothing gets to look at again. */
+export function secondLookCards(room) {
+  return topPicks(room, SECOND_LOOK_CARDS).map((p) => p.optionId);
+}
+
+/**
+ * People who finished without a single like, while others did like something.
+ * Their silence would hand the decision to the rest, so they get one second look first.
+ */
+export function pendingSecondLook(room) {
+  if (room.status !== 'swiping' || !topPicks(room, 1).length) return [];
+  return activeMembers(room).filter(
+    (m) => !m.secondLookDone && memberState(room, m.id).finished && yesCount(room, m.id) === 0,
+  );
+}
+
+/** Second look answered: turn the chosen cards into likes ([] = "Fine, they choose"), then move on. */
+export function answerSecondLook(room, member, optionIds = []) {
+  if (!pendingSecondLook(room).some((m) => m.id === member.id)) return false;
+  const allowed = new Set(secondLookCards(room));
+  for (const swipe of room.swipes) {
+    if (swipe.memberId === member.id && allowed.has(swipe.optionId) && optionIds.includes(swipe.optionId) && swipe.value === 'dislike') {
+      swipe.value = 'like';
+    }
+  }
+  member.secondLookDone = true;
+  advance(room);
+  return true;
+}
+
+/** Nobody answered in time: the group goes ahead with the votes it has. */
+export function expireSecondLook(room) {
+  if (room.status !== 'swiping' || !room.secondLookEndsAt || room.secondLookEndsAt > new Date()) return false;
+  for (const m of pendingSecondLook(room)) m.secondLookDone = true;
+  room.secondLookEndsAt = undefined;
+  advance(room);
+  return true;
 }
 
 const MAX_FINALISTS = 6;
@@ -172,13 +224,63 @@ export function resolveTiebreak(room) {
   for (const vote of submitted) counts.set(vote.optionId, counts.get(vote.optionId) + 1);
   const most = Math.max(...counts.values());
   const tied = ids.filter((id) => counts.get(id) === most);
+  const round = room.tiebreak.round || 1;
+  if (tied.length > 1 && round === 1) {
+    // Still tied: one automatic revote between just the options that shared the most votes.
+    startRevote(room, tied, 2);
+    return;
+  }
   if (tied.length > 1) {
-    // Still tied: revote between just the options that shared the most votes,
-    // as many rounds as it takes until one of them wins outright.
-    startRevote(room, tied, (room.tiebreak.round || 1) + 1);
+    // Tied again: stop the clock and let the group choose to revote or let Pickle pick.
+    room.tiebreak = { optionIds: tied, round, stalled: true, votes: [] };
     return;
   }
   setWinner(room, tied[0], 'tiebreak');
+}
+
+const CLEAR_DISTANCE_KM = 0.5; // about a third of a mile
+const CLEAR_RATING = 0.3;
+
+/** The one option that beats every other by at least `margin` on `value` (higher is better), if any. */
+function clearLeader(options, value, margin) {
+  const scored = options.filter((o) => Number.isFinite(value(o))).sort((a, b) => value(b) - value(a));
+  if (scored.length !== options.length || scored.length < 2) return null;
+  return value(scored[0]) - value(scored[1]) >= margin ? scored[0] : null;
+}
+
+/**
+ * "Let Pickle pick": settle a stalled tie with a practical reason when there is a clear one
+ * (the only one open, clearly closer, clearly better rated), otherwise a coin flip.
+ */
+export function pickleDecides(room, random = Math.random) {
+  if (room.status !== 'tiebreak' || !room.tiebreak?.stalled) return false;
+  const between = [...room.tiebreak.optionIds];
+  let pool = between.map((id) => room.options.find((o) => o.id === id)).filter(Boolean);
+  let why = null;
+  let winner = null;
+  if (room.category === 'restaurants') {
+    const open = pool.filter((o) => o.openNow === true);
+    if (open.length === 1) [winner, why] = [open[0], 'open'];
+    else if (open.length > 1) pool = open;
+    if (!winner) {
+      const closest = clearLeader(pool, (o) => (o.distanceKm == null ? NaN : -o.distanceKm), CLEAR_DISTANCE_KM);
+      if (closest) [winner, why] = [closest, 'closer'];
+    }
+  }
+  if (!winner) {
+    const best = clearLeader(pool, (o) => (o.rating == null ? NaN : o.rating), CLEAR_RATING);
+    if (best) [winner, why] = [best, 'rating'];
+  }
+  if (!winner) [winner, why] = [pool[Math.floor(random() * pool.length)], 'coin'];
+  setWinner(room, winner.id, 'pickle', { between, why });
+  return true;
+}
+
+/** "Revote again" on a stalled tie: a fresh timed round between the same finalists. */
+export function revoteAgain(room) {
+  if (room.status !== 'tiebreak' || !room.tiebreak?.stalled) return false;
+  startRevote(room, [...room.tiebreak.optionIds], (room.tiebreak.round || 1) + 1);
+  return true;
 }
 
 /** Resolve a tie-breaker whose timer ran out (e.g. after a server restart). */
@@ -236,6 +338,12 @@ export function publicRoom(room) {
     needsFilterEdit: Boolean(room.needsFilterEdit),
     picks: room.status === 'lobby' ? pickTally(room) : null,
     groupPick: room.groupPick?.choices?.length ? room.groupPick : null,
+    secondLook: (() => {
+      const pending = pendingSecondLook(room);
+      return pending.length && room.secondLookEndsAt
+        ? { memberIds: pending.map((m) => m.id), optionIds: secondLookCards(room), endsAt: room.secondLookEndsAt }
+        : null;
+    })(),
     tiebreakNoVotes: room.status === 'results' && Boolean(room.tiebreak?.noVotes),
     progress: {
       finished: members.filter((member) => memberState(room, member.id, vetoed).finished).length,
@@ -255,6 +363,11 @@ export function publicRoom(room) {
       ? {
           optionId: room.winner.optionId,
           reason: room.winner.reason,
+          between: room.winner.between?.length ? room.winner.between : null,
+          why: room.winner.why || null,
+          yesBy: members
+            .filter((m) => room.swipes.some((sw) => sw.memberId === m.id && sw.optionId === room.winner.optionId && ['like', 'super'].includes(sw.value)))
+            .map((m) => ({ id: m.id, nickname: m.nickname })),
           yes: room.swipes.filter((sw) => sw.optionId === room.winner.optionId && ['like', 'super'].includes(sw.value) && members.some((m) => m.id === sw.memberId)).length,
           of: members.length,
         }
@@ -265,7 +378,8 @@ export function publicRoom(room) {
         ? {
             optionIds: room.tiebreak.optionIds,
             round: room.tiebreak.round || 1,
-            endsAt: room.tiebreak.endsAt,
+            endsAt: room.tiebreak.endsAt || null,
+            stalled: Boolean(room.tiebreak.stalled),
             voteCount: activeTiebreakVotes(room).length,
           }
         : null,

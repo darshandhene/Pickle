@@ -8,7 +8,7 @@ import { CUISINES, GENRES } from '../services/sampleData.js';
 import { cleanAvatar, randomAvatar } from '../services/avatars.js';
 import {
   MAX_MEMBERS, SWIPE_VALUES, activeMembers, activeTiebreakVotes, advance, decide, expireTiebreak, isEnded,
-  memberState, pickWinners, privateState, publicRoom, randomCode, resolveTiebreak, setWinner, startTiebreak,
+  answerSecondLook, expireSecondLook, memberState, pickleDecides, pickWinners, privateState, publicRoom, randomCode, resolveTiebreak, revoteAgain, setWinner, startTiebreak,
   topPicks, vetoedIds, withRoomLock,
 } from '../services/roomLogic.js';
 
@@ -51,10 +51,17 @@ function broadcast(req, room) {
 
 const timers = new Map();
 
+/** When the room next needs to move on by itself: a revote's timer or a second look's time limit. */
+function deadline(room) {
+  if (room.status === 'tiebreak') return room.tiebreak?.endsAt || null;
+  if (room.status === 'swiping') return room.secondLookEndsAt || null;
+  return null;
+}
+
 async function saveOutcome(room) {
   if (room.status === 'matched' && room.isModified('winner')) await enrichWinner(room);
   await room.save();
-  if (room.status !== 'tiebreak') {
+  if (!deadline(room)) {
     clearTimeout(timers.get(room.code));
     timers.delete(room.code);
   }
@@ -62,16 +69,17 @@ async function saveOutcome(room) {
 
 /** The timer and REST callers use the same settlement path under the room lock. */
 async function settleExpiredTiebreak(room, io) {
-  if (!expireTiebreak(room)) return false;
+  if (!expireTiebreak(room) && !expireSecondLook(room)) return false;
   await saveOutcome(room);
   io?.to(room.code).emit('room:state', publicRoom(room));
   return true;
 }
 
 function scheduleTiebreak(room, io) {
-  if (room.status !== 'tiebreak' || timers.has(room.code)) return;
+  const due = deadline(room);
+  if (!due || timers.has(room.code)) return;
   const { code } = room;
-  const delay = Math.max(0, room.tiebreak.endsAt.getTime() - Date.now());
+  const delay = Math.max(0, due.getTime() - Date.now());
   const timer = setTimeout(() => {
     withRoomLock(code, async () => {
       if (timers.get(code) !== timer) return;
@@ -333,6 +341,19 @@ router.post('/:code/swipes', async (req, res) => {
   });
 });
 
+// POST /api/rooms/:code/second-look  { optionIds: [...] }  ([] = "Fine, they choose")
+router.post('/:code/second-look', async (req, res) => {
+  const code = normCode(req.params.code);
+  await withRoomLock(code, async () => {
+    const room = await loadRoom(code);
+    const member = memberFromRequest(req, room);
+    if (await settleExpiredTiebreak(room, req.app.get('io'))) throw httpError(409, 'The group already went ahead.');
+    const ids = Array.isArray(req.body?.optionIds) ? req.body.optionIds.filter((id) => typeof id === 'string') : [];
+    if (!answerSecondLook(room, member, ids)) throw httpError(409, 'There’s nothing to look at again.');
+    await commit(req, res, room, member);
+  });
+});
+
 // POST /api/rooms/:code/undo: take back your last swipe.
 router.post('/:code/undo', async (req, res) => {
   const code = normCode(req.params.code);
@@ -346,6 +367,7 @@ router.post('/:code/undo', async (req, res) => {
     }
     if (idx === -1) throw httpError(409, 'Nothing to undo yet.');
     room.swipes.splice(idx, 1);
+    room.secondLookEndsAt = undefined; // someone is swiping again: the result isn't due yet
     await commit(req, res, room, member);
   });
 });
@@ -457,6 +479,7 @@ router.post('/:code/tiebreak/vote', async (req, res) => {
     if (endsAt !== undefined && endsAt !== room.tiebreak.endsAt.toISOString()) {
       throw httpError(409, 'This vote is for an earlier tie-breaker.');
     }
+    if (room.tiebreak.stalled) throw httpError(409, 'Choose to revote again or let Pickle pick.');
     if (!room.tiebreak.optionIds.includes(optionId)) throw httpError(400, 'Vote for one of the finalists.');
     if (room.tiebreak.votes.some((v) => v.memberId === member.id)) throw httpError(409, 'You already voted.');
     room.tiebreak.votes.push({ memberId: member.id, optionId });
@@ -464,6 +487,23 @@ router.post('/:code/tiebreak/vote', async (req, res) => {
       resolveTiebreak(room);
     }
     await commit(req, res, room, member);
+  });
+});
+
+// POST /api/rooms/:code/tiebreak/decide  { choice: 'revote' | 'pickle' }
+// After a revote is still tied, anyone in the group can start another revote or let Pickle pick.
+router.post('/:code/tiebreak/decide', async (req, res) => {
+  const code = normCode(req.params.code);
+  await withRoomLock(code, async () => {
+    const room = await loadRoom(code);
+    const member = memberFromRequest(req, room);
+    const { choice } = req.body || {};
+    if (!['revote', 'pickle'].includes(choice)) throw httpError(400, 'Choose revote or pickle.');
+    if (room.status !== 'tiebreak' || !room.tiebreak?.stalled) throw httpError(409, 'Someone already chose.');
+    if (choice === 'revote') revoteAgain(room);
+    else pickleDecides(room);
+    await commit(req, res, room, member);
+    scheduleTiebreak(room, req.app.get('io'));
   });
 });
 
