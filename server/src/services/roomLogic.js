@@ -304,12 +304,15 @@ export function pickTally(room) {
   return { counts, voted };
 }
 
-/** The choice(s) with the most votes: one winner, or every choice tied for first. */
+/**
+ * Every choice anyone voted for goes into the deck, so nobody's pick is dropped.
+ * Most-voted first; the final winner is still decided by the swipes.
+ */
 export function pickWinners(room) {
   const { counts, voted } = pickTally(room);
   if (!voted) return null;
-  const most = Math.max(...Object.values(counts));
-  return { choices: Object.keys(counts).filter((c) => counts[c] === most), votes: most, voted };
+  const choices = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  return { choices, votes: counts[choices[0]], voted };
 }
 
 /** Shared state broadcast to everyone in the room. Never reveals who voted what. */

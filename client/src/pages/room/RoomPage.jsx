@@ -14,6 +14,8 @@ import Results from './Results.jsx';
 import Tiebreak from './Tiebreak.jsx';
 import Match from './Match.jsx';
 
+const listNames = (names) => new Intl.ListFormat('en', { type: 'conjunction' }).format(names);
+
 export default function RoomPage() {
   const code = useParams().code.toUpperCase();
   return <RoomView key={code} code={code} />;
@@ -99,7 +101,7 @@ function RoomView({ code }) {
         <p className="rounded-xl bg-pickle-50 px-4 py-2 text-center text-sm font-semibold text-pickle-800" role="status">
           {room.groupPick.choices.length === 1
             ? `The group picked ${room.groupPick.choices[0] || 'Anything'} (${room.groupPick.votes} of ${room.groupPick.voted} votes).`
-            : `Tied vote: a mix of ${room.groupPick.choices.map((c) => c || 'Anything').join(' and ')}.`}
+            : `Everyone’s picks are in: you’re swiping a mix of ${listNames(room.groupPick.choices.map((c) => c || 'Anything'))}.`}
         </p>
       )}
       {room.notice && room.status === 'lobby' && (
