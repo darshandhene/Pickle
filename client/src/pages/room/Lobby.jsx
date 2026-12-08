@@ -4,6 +4,7 @@ import { Avatar } from '../../components/ui.jsx';
 import { GENRES } from '../../lib/constants.js';
 import { joinUrl } from '../../lib/format.js';
 import { useToast } from '../../lib/toast.jsx';
+import { copyText, prefersShareSheet } from '../../lib/clipboard.js';
 import Theatres from '../../components/Theatres.jsx';
 import LobbyFilters from './LobbyFilters.jsx';
 import './lobby-design.css';
@@ -91,15 +92,11 @@ export default function Lobby({ room, me, derived, act }) {
   const start = () => run(() => act('/start'));
 
   const copy = async (text, done) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast(done);
-    } catch {
-      toast(text);
-    }
+    toast((await copyText(text)) ? done : `Couldn’t copy automatically. The link is ${text}`);
   };
   const share = async () => {
-    if (navigator.share) {
+    // Phones open the share sheet. Laptops copy at once, while the click still allows it.
+    if (prefersShareSheet()) {
       try {
         await navigator.share({ title: 'Join my Pickle room', text: `Help us pick! Join my Pickle room ${room.code}`, url });
         return;
