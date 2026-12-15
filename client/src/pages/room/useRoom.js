@@ -163,10 +163,10 @@ export function useRoom(code) {
   }, [act, navigate]);
 
   const swipe = useCallback(
-    async (option, value) => {
-      setPending((p) => [...p, { optionId: option.id, value }]);
-      await act('/swipes', { optionId: option.id, value });
-      setPending((p) => p.filter((x) => x.optionId !== option.id));
+    async (optionId, value) => {
+      setPending((p) => [...p, { optionId, value }]);
+      await act('/swipes', { optionId, value });
+      setPending((p) => p.filter((x) => x.optionId !== optionId));
     },
     [act],
   );
