@@ -182,7 +182,19 @@ export function decide(room) {
     setWinner(room, leaders[0].optionId, 'majority');
     return 'matched';
   }
-  startRevote(room, leaders.slice(0, MAX_FINALISTS).map((p) => p.optionId), 1);
+  const finalists = leaders.slice(0, MAX_FINALISTS);
+  startRevote(room, finalists.map((p) => p.optionId), 1);
+  const memberCount = activeMembers(room).length;
+  if (memberCount === 2) {
+    room.tiebreak.swipeSummary = {
+      noSharedPick: !ranked.some((pick) => pick.likes + pick.supers === memberCount),
+      memberCount,
+      finalists: finalists.map((pick) => ({
+        optionId: pick.optionId,
+        likedBy: pick.likes + pick.supers,
+      })),
+    };
+  }
   return 'tiebreak';
 }
 
@@ -384,6 +396,7 @@ export function publicRoom(room) {
             endsAt: room.tiebreak.endsAt || null,
             stalled: Boolean(room.tiebreak.stalled),
             voteCount: activeTiebreakVotes(room).length,
+            swipeSummary: room.tiebreak.swipeSummary ?? null,
           }
         : null,
   };

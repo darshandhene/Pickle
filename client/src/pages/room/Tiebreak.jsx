@@ -27,6 +27,24 @@ function Revote({ room, me, derived, act, refresh }) {
     if (staleVote) void refresh().finally(() => setStaleVote(null));
   }, [staleVote, refresh]);
   const myVote = (staleVote ? null : me.tiebreakVote) || voting;
+  const { round: roundNumber, optionIds, swipeSummary } = room.tiebreak;
+  const noSharedRestaurant = room.category === 'restaurants' && swipeSummary?.noSharedPick;
+  const sharedMovies = room.category === 'movies' && swipeSummary
+    ? swipeSummary.finalists.filter(({ likedBy }) => likedBy === swipeSummary.memberCount).length
+    : 0;
+  let heading = 'It’s a tie! Revote';
+  let instructions = swipeSummary
+    ? 'These options earned the same score. Tap your favorite, one vote each.'
+    : 'Tap your favorite finalist. One vote each.';
+  if (roundNumber > 1) {
+    heading = `Still tied! Revote ${roundNumber}`;
+  } else if (noSharedRestaurant) {
+    heading = 'No shared pick';
+    instructions = 'You liked different restaurants. Vote for one finalist.';
+  } else if (sharedMovies >= 2) {
+    heading = `You agreed on ${sharedMovies} movies`;
+    instructions = 'Vote for the one you want to watch.';
+  }
 
   // If the timer ran out and no live update arrived, re-fetch (the server settles expired votes on read).
   useEffect(() => {
@@ -55,17 +73,18 @@ function Revote({ room, me, derived, act, refresh }) {
         >
           {seconds}
         </p>
-        <h1 className="text-title">{room.tiebreak.round > 1 ? `Still tied! Revote ${room.tiebreak.round}` : 'It’s a tie! Revote'}</h1>
+        <h1 className="text-title">{heading}</h1>
         <p className="text-label-3" role="status" aria-live="polite">
           {myVote
             ? `Vote locked in. ${room.tiebreak.voteCount} of ${room.members.length} voted.`
-            : `${room.tiebreak.optionIds.length} options got the same votes. Tap your favorite, one vote each.`}
+            : instructions}
         </p>
       </div>
-      <div className={`grid gap-4 sm:grid-cols-2 ${room.tiebreak.optionIds.length > 2 ? "lg:grid-cols-3" : ""}`}>
-        {room.tiebreak.optionIds.map((id) => {
+      <div className={`grid gap-4 sm:grid-cols-2 ${optionIds.length > 2 ? "lg:grid-cols-3" : ""}`}>
+        {optionIds.map((id) => {
           const o = derived.optionById(id);
           const chosen = myVote === id;
+          const support = swipeSummary?.finalists.find(({ optionId }) => optionId === id);
           return (
             <button
               key={id}
@@ -81,6 +100,7 @@ function Revote({ room, me, derived, act, refresh }) {
               <div className="space-y-1 p-4">
                 <p className="font-bold">{o.title}</p>
                 <OptionFacts option={o} category={room.category} />
+                {support && <p className="text-sm text-label-2">Liked by {support.likedBy} of {swipeSummary.memberCount}</p>}
                 {chosen && <p className="pt-1 text-sm font-bold text-pickle-700">✓ Your vote</p>}
               </div>
             </button>

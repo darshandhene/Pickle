@@ -91,6 +91,14 @@ const roomSchema = new Schema(
       endsAt: Date,
       votes: [{ _id: false, memberId: String, optionId: String }],
       noVotes: Boolean,
+      swipeSummary: {
+        type: new Schema({
+          noSharedPick: Boolean,
+          memberCount: Number,
+          finalists: [{ _id: false, optionId: String, likedBy: Number }],
+        }, { _id: false }),
+        default: undefined,
+      },
       // Still tied after a revote: the timer stops and the group chooses "Revote again" or "Let Pickle pick".
       stalled: Boolean,
     },

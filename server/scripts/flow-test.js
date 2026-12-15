@@ -344,5 +344,67 @@ assert.equal((await roomAction(leaveCode, 'leave', staying.roomToken)).status, 2
 assert.equal((await call('GET', `/api/rooms/${leaveCode}`)).room.status, 'closed');
 departureSocket.close();
 step('explicit leave removes veto and completion contribution and revokes the socket');
+async function checkTwoPersonTie(category, votePattern, noSharedPick, expectedSupport) {
+  const created = await call('POST', '/api/rooms', { token, body: { category } });
+  assert.equal(created.status, 201, created.error);
+  const roomCode = created.room.code;
+  const guest = await roomAction(roomCode, 'join', undefined, { nickname: 'Tie guest' });
+  assert.equal(guest.status, 201, guest.error);
+  const participants = [created.roomToken, guest.roomToken];
+  for (const rt of participants) assert.equal((await ready(roomCode, rt)).status, 200);
+  const started = await roomAction(roomCode, 'start', created.roomToken);
+  assert.equal(started.status, 200, started.error);
+  const options = started.room.options;
+  assert.ok(options.length >= expectedSupport.length);
+
+  let result;
+  for (const [index, rt] of participants.entries()) {
+    for (const [position, { id: optionId }] of options.entries()) {
+      const value = votePattern(index, position);
+      result = await roomAction(roomCode, 'swipes', rt, { optionId, value });
+      assert.equal(result.status, 200, result.error);
+    }
+  }
+
+  assert.equal(result.room.status, 'tiebreak');
+  assert.equal(result.room.tiebreak.round, 1);
+  const expectedFinalists = expectedSupport.map((likedBy, i) => ({ optionId: options[i].id, likedBy }));
+  const sorted = (finalists) => [...finalists].sort((a, b) => a.optionId.localeCompare(b.optionId));
+  for (const rt of participants) {
+    const reloaded = await call('GET', `/api/rooms/${roomCode}`, { roomToken: rt });
+    assert.equal(reloaded.status, 200, reloaded.error);
+    const { swipeSummary } = reloaded.room.tiebreak;
+    assert.equal(swipeSummary?.noSharedPick, noSharedPick, 'first revote includes a swipe summary');
+    assert.equal(swipeSummary.memberCount, 2);
+    assert.deepEqual(sorted(swipeSummary.finalists), sorted(expectedFinalists));
+  }
+
+  const { optionIds, endsAt } = result.room.tiebreak;
+  const first = await roomAction(roomCode, 'tiebreak/vote', participants[0], { optionId: optionIds[0], endsAt });
+  assert.equal(first.status, 200, first.error);
+  const second = await roomAction(roomCode, 'tiebreak/vote', participants[1], { optionId: optionIds[1], endsAt });
+  assert.equal(second.status, 200, second.error);
+  assert.equal(second.room.tiebreak.round, 2);
+  assert.equal(second.room.tiebreak.swipeSummary, null);
+}
+
+await checkTwoPersonTie('restaurants', (member, card) => member === card ? 'like' : 'dislike', true, [1, 1]);
+step('two diners with different favorites see split support on the first revote');
+
+await checkTwoPersonTie('restaurants', (member, card) => {
+  if (card === 0) return 'like';
+  return card === 1 && member === 0 ? 'super' : 'dislike';
+}, false, [2, 1]);
+step('a mutually liked restaurant keeps the standard score-tie explanation');
+
+await checkTwoPersonTie('movies', (_member, card) => card < 6 ? 'like' : 'dislike', false, [2, 2, 2, 2, 2, 2]);
+step('two viewers who like the same six movies see every shared finalist');
+
+await checkTwoPersonTie('movies', (member, card) => {
+  if (card < 2) return 'like';
+  return card === 2 && member === 0 ? 'super' : 'dislike';
+}, false, [2, 2, 1]);
+step('two viewers see accurate support for shared Likes and a single Super Like');
+
 sock.close();
 console.log('\nAll checks passed.');
