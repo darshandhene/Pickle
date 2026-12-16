@@ -110,24 +110,51 @@ const [a, b, c] = deck.map((o) => o.id);
 const swipe = (rt, optionId, value) => call('POST', `/api/rooms/${code}/swipes`, { roomToken: rt, body: { optionId, value } });
 
 // Veto removes a card for everyone; second veto blocked
-assert.equal((await swipe(g2.roomToken, a, 'veto')).status, 200);
+const veto = await swipe(g2.roomToken, a, 'veto');
+assert.equal(veto.status, 200);
 assert.equal((await swipe(host, a, 'like')).status, 409);
 assert.equal((await swipe(g2.roomToken, b, 'veto')).status, 409);
-const vetoUndo = await roomAction(code, 'undo', g2.roomToken);
+const vetoId = veto.me.swipes.at(-1).voteId;
+const vetoUndo = await roomAction(code, 'undo', g2.roomToken, { voteId: vetoId });
+assert.equal(vetoUndo.undoneVoteId, vetoId);
 assert.equal(vetoUndo.me.vetoUsed, false);
 assert.ok(!vetoUndo.room.vetoed.includes(a));
 assert.equal((await swipe(g2.roomToken, a, 'veto')).status, 200);
 step('veto removes a card for everyone and Undo restores the token and card');
 
-// Undo
-await swipe(host, b, 'dislike');
-const undone = await call('POST', `/api/rooms/${code}/undo`, { roomToken: host });
-assert.equal(undone.me.swipes.length, 0);
-assert.equal((await swipe(host, b, 'super')).me.superUsed, true);
-const superUndo = await roomAction(code, 'undo', host);
+// Repeated Undo requests must only remove the same intended vote.
+const earlier = await swipe(host, b, 'dislike');
+const latest = await swipe(host, c, 'super');
+assert.equal(latest.me.superUsed, true);
+const duplicateBody = { voteId: latest.me.swipes.at(-1).voteId };
+const undo = (rt, voteId) => roomAction(code, 'undo', rt, { voteId });
+const concurrentUndos = await Promise.all([
+  roomAction(code, 'undo', host, duplicateBody),
+  roomAction(code, 'undo', host, duplicateBody),
+]);
+for (const response of concurrentUndos) {
+  assert.equal(response.status, 200, response.error);
+  assert.deepEqual(response.me.swipes, earlier.me.swipes, 'duplicate Undo must preserve the earlier swipe');
+  assert.equal(response.me.superUsed, false);
+}
+assert.deepEqual(concurrentUndos.map((response) => response.undoneVoteId).sort(), [duplicateBody.voteId, null].sort());
+
+const replacement = await swipe(host, c, 'super');
+const replacementId = replacement.me.swipes.at(-1).voteId;
+assert.ok(replacementId);
+assert.notEqual(replacementId, duplicateBody.voteId);
+const delayed = await undo(host, duplicateBody.voteId);
+assert.equal(delayed.undoneVoteId, null);
+assert.deepEqual(delayed.me.swipes, replacement.me.swipes);
+const earlierId = earlier.me.swipes[0].voteId;
+assert.ok(earlierId);
+assert.equal((await undo(host, earlierId)).status, 409, 'an older vote cannot be undone');
+assert.equal((await roomAction(code, 'undo', host)).status, 400, 'Undo requires a vote ID');
+const superUndo = await undo(host, replacementId);
+assert.equal(superUndo.undoneVoteId, replacementId);
 assert.equal(superUndo.me.superUsed, false);
-assert.deepEqual(superUndo.me.swipes, []);
-step('undo last swipe and restore a spent Super Like');
+assert.deepEqual((await undo(host, earlierId)).me.swipes, []);
+step('targeted Undo is safe to repeat and restores a spent Super Like');
 
 // Unanimous match on c (one Super Like)
 const hostSocket = io(API, { transports: ['websocket'], autoConnect: false });
@@ -140,7 +167,10 @@ assert.equal(saved.status, 200);
 hostSocket.connect();
 const recovered = await subscribeHost();
 assert.ok(recovered.room.revision > beforeSwipe.room.revision);
-assert.deepEqual(recovered.me.swipes, [{ optionId: c, value: 'super' }]);
+assert.deepEqual(recovered.me.swipes, saved.me.swipes);
+assert.equal(recovered.me.swipes[0].optionId, c);
+assert.equal(recovered.me.swipes[0].value, 'super');
+assert.ok(recovered.me.swipes[0].voteId);
 assert.equal(recovered.me.superUsed, true);
 const loaded = await call('GET', `/api/rooms/${code}`, { roomToken: host });
 assert.deepEqual(loaded.me, recovered.me);
@@ -164,7 +194,9 @@ step('everyone swipes the full deck; the majority pick is broadcast in real time
 
 // Privacy: public state never includes individual swipes
 assert.ok(!JSON.stringify(last.room).includes('"swipes"'));
-step('nobody sees who said no');
+assert.ok(!JSON.stringify(last.room).includes('voteId'));
+assert.equal((await undo(host, saved.me.swipes[0].voteId)).status, 409, 'finished rounds cannot be undone');
+step('vote IDs are private and finished rounds cannot be undone');
 
 // Rematch -> results path -> tie-breaker
 const rematched = new Promise((resolve) => sock.once('room:rematch', resolve));

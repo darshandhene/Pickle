@@ -51,6 +51,7 @@ const memberSchema = new Schema(
 
 const swipeSchema = new Schema(
   {
+    voteId: String,
     memberId: { type: String, required: true },
     optionId: { type: String, required: true },
     value: { type: String, enum: ['like', 'dislike', 'super', 'veto'], required: true },

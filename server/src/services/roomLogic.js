@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 
 // Pure game logic for a room. Every function takes a Room document and
 // either reads it or mutates it in memory; callers save().
@@ -402,6 +402,13 @@ export function publicRoom(room) {
   };
 }
 
+export function swipeVoteId(swipe) {
+  if (swipe.voteId) return swipe.voteId;
+  // A legacy vote has no stored ID. Its identity survives hydration and value changes.
+  const identity = JSON.stringify([swipe.memberId, swipe.optionId, swipe.at]);
+  return `legacy-${createHash('sha256').update(identity).digest('hex')}`;
+}
+
 /** The caller's own view: their swipes and which power-ups they have left. */
 export function privateState(room, memberId) {
   const member = room.members.id(memberId);
@@ -411,7 +418,7 @@ export function privateState(room, memberId) {
     id: member.id,
     nickname: member.nickname,
     isHost: member.id === room.hostMemberId,
-    swipes: memberSwipes(room, memberId).map((s) => ({ optionId: s.optionId, value: s.value })),
+    swipes: memberSwipes(room, memberId).map((s) => ({ optionId: s.optionId, value: s.value, voteId: swipeVoteId(s) })),
     superUsed: st.superUsed,
     vetoUsed: st.vetoUsed,
     finished: st.finished,

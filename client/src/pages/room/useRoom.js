@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import { SOCKET_URL, api, store } from '../../lib/api.js';
@@ -38,6 +38,8 @@ export function useRoom(code) {
   const me = privateSnapshot?.me ?? null;
   const [error, setError] = useState('');
   const [pending, setPending] = useState([]);
+  const undoInFlight = useRef(false);
+  const [undoing, setUndoing] = useState(false);
   const [connected, setConnected] = useState(false);
 
   const rejoin = useCallback(() => {
@@ -187,11 +189,11 @@ export function useRoom(code) {
       deckTotal,
       superUsed: swipes.some((s) => s.value === 'super'),
       vetoUsed: swipes.some((s) => s.value === 'veto'),
-      canUndo: me.swipes.length > 0 && pending.length === 0,
+      canUndo: me.swipes.length > 0 && pending.length === 0 && !undoing,
       isHost: room.hostMemberId === me.id,
       optionById: (id) => room.options.find((o) => o.id === id),
     };
-  }, [room, me, pending, myOrder]);
+  }, [room, me, pending, myOrder, undoing]);
 
   const leave = useCallback(async () => {
     if (await act('/leave')) {
@@ -202,11 +204,19 @@ export function useRoom(code) {
 
   // Undo says what it gave back, so people know a spent Super Like or Veto is theirs again.
   const undo = useCallback(async () => {
-    const last = me?.swipes?.at(-1)?.value;
-    const res = await act('/undo');
-    if (!res) return;
-    toast(last === 'veto' ? 'Undone. Your Veto is back.' : last === 'super' ? 'Undone. Your Super Like is back.' : 'Swipe undone.');
-  }, [act, me, toast]);
+    const last = me?.swipes?.at(-1);
+    if (undoInFlight.current || pending.length || !last?.voteId) return;
+    undoInFlight.current = true;
+    setUndoing(true);
+    try {
+      const res = await act('/undo', { voteId: last.voteId });
+      if (res?.undoneVoteId !== last.voteId) return;
+      toast(last.value === 'veto' ? 'Undone. Your Veto is back.' : last.value === 'super' ? 'Undone. Your Super Like is back.' : 'Swipe undone.');
+    } finally {
+      undoInFlight.current = false;
+      setUndoing(false);
+    }
+  }, [act, me, pending.length, toast]);
 
   return { room, me, error, connected, derived, act, swipe, undo, leave, refresh, rematch, joinNextRound };
 }

@@ -212,7 +212,7 @@ export default function SwipeDeck({ cards, total, category, onSwipe, onUndo, can
         if (top) setDialog({ kind: 'details', option: top });
       } else if ((e.key === 'Backspace' || e.key === 'z') && canUndo) {
         e.preventDefault();
-        onUndo();
+        if (!e.repeat) onUndo();
       }
     };
     window.addEventListener('keydown', onKey);

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { Room } from '../models/Room.js';
 import { revokeRoomMembership } from '../socket.js';
@@ -9,7 +10,7 @@ import { cleanAvatar, randomAvatar } from '../services/avatars.js';
 import {
   MAX_MEMBERS, SWIPE_VALUES, activeMembers, activeTiebreakVotes, advance, decide, expireTiebreak, isEnded,
   answerSecondLook, expireSecondLook, memberState, pickleDecides, pickWinners, privateState, publicRoom, randomCode, resolveTiebreak, revoteAgain, setWinner, startTiebreak,
-  topPicks, vetoedIds, withRoomLock,
+  swipeVoteId, topPicks, vetoedIds, withRoomLock,
 } from '../services/roomLogic.js';
 
 const router = Router();
@@ -95,11 +96,11 @@ function scheduleTiebreak(room, io) {
   timers.set(code, timer);
 }
 
-async function commit(req, res, room, member) {
+async function commit(req, res, room, member, result = {}) {
   await saveOutcome(room);
   scheduleTiebreak(room, req.app.get('io'));
   broadcast(req, room);
-  res.json({ room: publicRoom(room), me: member ? privateState(room, member.id) : null });
+  res.json({ room: publicRoom(room), me: member ? privateState(room, member.id) : null, ...result });
 }
 
 /** A signed-in person's avatar as plain numbers, copied into the room. */
@@ -335,7 +336,7 @@ router.post('/:code/swipes', async (req, res) => {
     if (value === 'super' && st.superUsed) throw httpError(409, 'You’ve already used your Super Like.');
     if (value === 'veto' && st.vetoUsed) throw httpError(409, 'You’ve already used your Veto.');
 
-    room.swipes.push({ memberId: member.id, optionId, value });
+    room.swipes.push({ voteId: randomUUID(), memberId: member.id, optionId, value });
     advance(room);
     await commit(req, res, room, member);
   });
@@ -354,21 +355,25 @@ router.post('/:code/second-look', async (req, res) => {
   });
 });
 
-// POST /api/rooms/:code/undo: take back your last swipe.
+// POST /api/rooms/:code/undo: take back the specified vote if it is still your latest.
 router.post('/:code/undo', async (req, res) => {
   const code = normCode(req.params.code);
   await withRoomLock(code, async () => {
     const room = await loadRoom(code);
     const member = memberFromRequest(req, room);
     if (room.status !== 'swiping') throw httpError(409, 'You can only undo while swiping.');
-    let idx = -1;
-    for (let i = room.swipes.length - 1; i >= 0; i -= 1) {
-      if (room.swipes[i].memberId === member.id) { idx = i; break; }
+    const { voteId } = req.body || {};
+    if (typeof voteId !== 'string' || !voteId.trim()) throw httpError(400, 'Choose the swipe to undo.');
+
+    const idx = room.swipes.findLastIndex((swipe) => swipe.memberId === member.id);
+    if (idx === -1 || swipeVoteId(room.swipes[idx]) !== voteId) {
+      const stillExists = room.swipes.some((swipe) => swipe.memberId === member.id && swipeVoteId(swipe) === voteId);
+      if (stillExists) throw httpError(409, 'Only your latest swipe can be undone.');
+      return res.json({ room: publicRoom(room), me: privateState(room, member.id), undoneVoteId: null });
     }
-    if (idx === -1) throw httpError(409, 'Nothing to undo yet.');
     room.swipes.splice(idx, 1);
     room.secondLookEndsAt = undefined; // someone is swiping again: the result isn't due yet
-    await commit(req, res, room, member);
+    await commit(req, res, room, member, { undoneVoteId: voteId });
   });
 });
 
