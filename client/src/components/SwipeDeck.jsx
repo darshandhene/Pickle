@@ -66,12 +66,14 @@ function DeckCard({ option, category, isTop, instant, onDragStart, onDragEnd }) 
           x.set(0);
         });
       }}
-      onDragEnd={(_, info) => {
-        const v = info.velocity.x;
+      onDragEnd={(event, info) => {
+        // Framer Motion also calls onDragEnd for pointercancel with the last drag offset.
+        const released = event.type === 'pointerup';
+        const v = released ? info.velocity.x : 0;
         const dx = info.offset.x;
         const landing = dx + project(v);
         // A flick counts if it's heading the way the card already moved, and moved enough to be intentional.
-        const intentional = Math.abs(dx) >= MIN_TRAVEL && Math.sign(landing) === Math.sign(dx);
+        const intentional = released && Math.abs(dx) >= MIN_TRAVEL && Math.sign(landing) === Math.sign(dx);
         const dir = intentional && landing > COMMIT_DISTANCE ? 1 : intentional && landing < -COMMIT_DISTANCE ? -1 : 0;
         const value = dir === 0 ? null : dir > 0 ? 'like' : 'dislike';
         const committed = onDragEnd(option.id, value);
@@ -206,7 +208,7 @@ export default function SwipeDeck({ cards, total, category, onSwipe, onUndo, can
       const map = { ArrowRight: 'like', ArrowLeft: 'dislike', ArrowUp: 'super', ArrowDown: 'veto' };
       if (map[e.key]) {
         e.preventDefault();
-        decide(map[e.key], { source: 'keyboard' });
+        if (!e.repeat) decide(map[e.key], { source: 'keyboard' });
       } else if (e.key === 'i' || e.key === 'I') {
         e.preventDefault();
         if (top) setDialog({ kind: 'details', option: top });
