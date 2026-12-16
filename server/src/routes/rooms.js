@@ -502,10 +502,10 @@ router.post('/:code/tiebreak/vote', async (req, res) => {
     if (await settleExpiredTiebreak(room, req.app.get('io'))) throw httpError(409, 'The tie-breaker is over.');
     if (room.status !== 'tiebreak') throw httpError(409, 'The tie-breaker is over.');
     const { optionId, endsAt } = req.body || {};
+    if (!room.tiebreak.endsAt) throw httpError(409, 'A revote has not started.');
     if (endsAt !== undefined && endsAt !== room.tiebreak.endsAt.toISOString()) {
       throw httpError(409, 'This vote is for an earlier tie-breaker.');
     }
-    if (room.tiebreak.stalled) throw httpError(409, 'Choose to revote again or let Pickle pick.');
     if (!room.tiebreak.optionIds.includes(optionId)) throw httpError(400, 'Vote for one of the finalists.');
     if (room.tiebreak.votes.some((v) => v.memberId === member.id)) throw httpError(409, 'You already voted.');
     room.tiebreak.votes.push({ memberId: member.id, optionId });
@@ -516,16 +516,19 @@ router.post('/:code/tiebreak/vote', async (req, res) => {
   });
 });
 
-// POST /api/rooms/:code/tiebreak/decide  { choice: 'revote' | 'pickle' }
-// After a revote is still tied, anyone in the group can start another revote or let Pickle pick.
+// POST /api/rooms/:code/tiebreak/decide  { choice: 'revote' | 'pickle', initial?: boolean }
+// The host decides the first step. Any member can act after a stalled runoff.
 router.post('/:code/tiebreak/decide', async (req, res) => {
   const code = normCode(req.params.code);
   await withRoomLock(code, async () => {
     const room = await loadRoom(code);
     const member = memberFromRequest(req, room);
-    const { choice } = req.body || {};
-    if (!['revote', 'pickle'].includes(choice)) throw httpError(400, 'Choose revote or pickle.');
-    if (room.status !== 'tiebreak' || !room.tiebreak?.stalled) throw httpError(409, 'Someone already chose.');
+    const { choice, initial = false } = req.body || {};
+    if (!['revote', 'pickle'].includes(choice) || typeof initial !== 'boolean') throw httpError(400, 'Choose revote or pickle.');
+    if (room.status !== 'tiebreak' || (initial ? !room.tiebreak.awaitingChoice : !room.tiebreak.stalled)) {
+      throw httpError(409, 'Someone already chose.');
+    }
+    if (initial) requireHost(room, member);
     if (choice === 'revote') revoteAgain(room);
     else pickleDecides(room);
     await commit(req, res, room, member);

@@ -68,8 +68,7 @@ export function findUnanimous(room) {
   return best;
 }
 
-/** Ranked list used when there is no unanimous match. Super Likes count double. */
-export function topPicks(room, limit = 5) {
+function rankedOptions(room) {
   const { counts, vetoed, activeCount } = tally(room);
   return room.options
     .filter((o) => !vetoed.has(o.id))
@@ -84,8 +83,13 @@ export function topPicks(room, limit = 5) {
         rating: o.rating ?? 0,
       };
     })
+    .sort((a, b) => b.score - a.score || b.approval - a.approval || b.rating - a.rating);
+}
+
+/** Ranked options with at least one Like or Super Like. */
+export function topPicks(room, limit = 5) {
+  return rankedOptions(room)
     .filter((pick) => pick.score > 0)
-    .sort((a, b) => b.score - a.score || b.approval - a.approval || b.rating - a.rating)
     .slice(0, limit)
     .map(({ rating, ...rest }) => rest);
 }
@@ -169,17 +173,15 @@ export function expireSecondLook(room) {
   return true;
 }
 
-const MAX_FINALISTS = 6;
-
 /**
  * Majority rules: the option with the most yes votes (Super Likes count double)
- * wins. If several share the top score, everyone revotes between just those.
+ * wins. If several share the top score, the host chooses how to break the tie.
  * If nobody liked anything, the room shows the empty results screen.
  */
 export function decide(room) {
   room.endedAt = new Date();
-  const ranked = topPicks(room, room.options.length);
-  if (!ranked.length) {
+  const ranked = rankedOptions(room);
+  if (!ranked[0]?.score) {
     room.status = 'results';
     return 'results';
   }
@@ -188,19 +190,25 @@ export function decide(room) {
     setWinner(room, leaders[0].optionId, 'majority');
     return 'matched';
   }
-  const finalists = leaders.slice(0, MAX_FINALISTS);
-  startRevote(room, finalists.map((p) => p.optionId), 1);
   const memberCount = activeMembers(room).length;
-  if (memberCount === 2) {
-    room.tiebreak.swipeSummary = {
-      noSharedPick: !ranked.some((pick) => pick.likes + pick.supers === memberCount),
+  room.status = 'tiebreak';
+  room.tiebreak = {
+    optionIds: leaders.map((pick) => pick.optionId),
+    round: 1,
+    awaitingChoice: true,
+    votes: [],
+    swipeSummary: {
+      noSharedPick: memberCount === 2 && !ranked.some((pick) => pick.likes + pick.supers === memberCount),
       memberCount,
-      finalists: finalists.map((pick) => ({
+      score: leaders[0].score,
+      finalists: leaders.map((pick) => ({ optionId: pick.optionId, likedBy: pick.likes + pick.supers })),
+      otherOptions: ranked.slice(leaders.length).map((pick) => ({
         optionId: pick.optionId,
+        score: pick.score,
         likedBy: pick.likes + pick.supers,
       })),
-    };
-  }
+    },
+  };
   return 'tiebreak';
 }
 
@@ -219,7 +227,7 @@ export function startTiebreak(room) {
   const picks = topPicks(room, room.options.length);
   if (picks.length < 2) return false;
   const leaders = picks.filter((p) => p.score === picks[0].score);
-  const finalists = leaders.length >= 2 ? leaders.slice(0, MAX_FINALISTS) : picks.slice(0, 2);
+  const finalists = leaders.length >= 2 ? leaders : picks.slice(0, 2);
   startRevote(room, finalists.map((p) => p.optionId), 1);
   return true;
 }
@@ -230,7 +238,7 @@ export function activeTiebreakVotes(room) {
 }
 
 export function resolveTiebreak(room) {
-  if (room.status !== 'tiebreak') return;
+  if (room.status !== 'tiebreak' || !room.tiebreak.endsAt) return;
   const ids = room.tiebreak.optionIds;
   const submitted = activeTiebreakVotes(room).filter((vote) => ids.includes(vote.optionId));
   if (!submitted.length) {
@@ -267,11 +275,11 @@ function clearLeader(options, value, margin) {
 }
 
 /**
- * "Let Pickle pick": settle a stalled tie with a practical reason when there is a clear one
+ * "Let Pickle pick": settle a score tie or a stalled revote with a practical reason when there is a clear one
  * (the only one open, clearly closer, clearly better rated), otherwise a coin flip.
  */
 export function pickleDecides(room, random = Math.random) {
-  if (room.status !== 'tiebreak' || !room.tiebreak?.stalled) return false;
+  if (room.status !== 'tiebreak' || !(room.tiebreak?.awaitingChoice || room.tiebreak?.stalled)) return false;
   const between = [...room.tiebreak.optionIds];
   let pool = between.map((id) => room.options.find((o) => o.id === id)).filter(Boolean);
   let why = null;
@@ -296,6 +304,12 @@ export function pickleDecides(room, random = Math.random) {
 
 /** "Revote again" on a stalled tie: a fresh timed round between the same finalists. */
 export function revoteAgain(room) {
+  if (room.status === 'tiebreak' && room.tiebreak.awaitingChoice) {
+    const { optionIds, swipeSummary } = room.tiebreak.toObject ? room.tiebreak.toObject() : room.tiebreak;
+    startRevote(room, optionIds);
+    room.tiebreak.swipeSummary = swipeSummary;
+    return true;
+  }
   if (room.status !== 'tiebreak' || !room.tiebreak?.stalled) return false;
   startRevote(room, [...room.tiebreak.optionIds], (room.tiebreak.round || 1) + 1);
   return true;
@@ -401,6 +415,7 @@ export function publicRoom(room) {
             round: room.tiebreak.round || 1,
             endsAt: room.tiebreak.endsAt || null,
             stalled: Boolean(room.tiebreak.stalled),
+            awaitingChoice: Boolean(room.tiebreak.awaitingChoice),
             voteCount: activeTiebreakVotes(room).length,
             swipeSummary: room.tiebreak.swipeSummary ?? null,
           }

@@ -265,14 +265,24 @@ assert.ok(r.room.secondLook.optionIds.includes(ids[0]) && r.room.secondLook.opti
 assert.equal((await roomAction(code2, 'second-look', p1.roomToken, { optionIds: [] })).status, 409, 'only the person who passed answers');
 r = await roomAction(code2, 'second-look', p2.roomToken, { optionIds: [] }); // "Fine, they choose"
 step('passed on everything → second look, then the others decide');
-// ids[0] and ids[1] both got 2 yes votes: an automatic revote between just those two.
+// ids[0] and ids[1] both got 2 yes votes. The host decides how to break the tie.
 assert.equal(r.room.status, 'tiebreak');
 assert.deepEqual(r.room.tiebreak.optionIds, [ids[0], ids[1]]);
-step('tied top picks → automatic revote');
+assert.equal(r.room.tiebreak.awaitingChoice, true, 'the host sees the tie summary before a timer starts');
+assert.equal(r.room.tiebreak.endsAt, null);
+assert.equal((await roomAction(code2, 'tiebreak/vote', p1.roomToken, {
+  optionId: ids[0], endsAt: null,
+})).status, 409);
+assert.equal((await roomAction(code2, 'tiebreak/decide', p1.roomToken, {
+  choice: 'pickle', initial: true,
+})).status, 403);
+step('tied top picks wait for the host to choose');
 assert.deepEqual(r.room.progress, { finished: 3, total: 3 });
 assert.ok(r.room.members.every((member) => !('finished' in member) && !('swipedCount' in member)));
 
-const tb = r;
+const tb = await roomAction(code2, 'tiebreak/decide', host2, { choice: 'revote', initial: true });
+assert.equal(tb.status, 200, tb.error);
+assert.ok(new Date(tb.room.tiebreak.endsAt) > new Date());
 assert.equal((await call('POST', `/api/rooms/${code2}/tiebreak`, { roomToken: host2 })).status, 409);
 const opposing = await roomAction(code2, 'tiebreak/vote', p2.roomToken, { optionId: tb.room.tiebreak.optionIds[0] });
 assert.equal(opposing.me.tiebreakVote, tb.room.tiebreak.optionIds[0]);
@@ -405,7 +415,7 @@ assert.equal((await roomAction(leaveCode, 'leave', staying.roomToken)).status, 2
 assert.equal((await call('GET', `/api/rooms/${leaveCode}`)).room.status, 'closed');
 departureSocket.close();
 step('explicit leave removes veto and completion contribution and revokes the socket');
-async function checkTwoPersonTie(category, votePattern, noSharedPick, expectedSupport) {
+async function checkTwoPersonTie(category, votePattern, noSharedPick, expectedSupport, score = 2, choice = 'revote') {
   const created = await call('POST', '/api/rooms', { token, body: { category } });
   assert.equal(created.status, 201, created.error);
   const roomCode = created.room.code;
@@ -429,6 +439,8 @@ async function checkTwoPersonTie(category, votePattern, noSharedPick, expectedSu
 
   assert.equal(result.room.status, 'tiebreak');
   assert.equal(result.room.tiebreak.round, 1);
+  assert.equal(result.room.tiebreak.awaitingChoice, true);
+  assert.equal(result.room.tiebreak.endsAt, null);
   const expectedFinalists = expectedSupport.map((likedBy, i) => ({ optionId: options[i].id, likedBy }));
   const sorted = (finalists) => [...finalists].sort((a, b) => a.optionId.localeCompare(b.optionId));
   for (const rt of participants) {
@@ -437,19 +449,42 @@ async function checkTwoPersonTie(category, votePattern, noSharedPick, expectedSu
     const { swipeSummary } = reloaded.room.tiebreak;
     assert.equal(swipeSummary?.noSharedPick, noSharedPick, 'first revote includes a swipe summary');
     assert.equal(swipeSummary.memberCount, 2);
+    assert.equal(swipeSummary.score, score);
+    assert.equal(swipeSummary.otherOptions.length, options.length - expectedFinalists.length);
+    assert.ok(swipeSummary.otherOptions.every((option) => option.score < score));
     assert.deepEqual(sorted(swipeSummary.finalists), sorted(expectedFinalists));
   }
 
-  const { optionIds, endsAt } = result.room.tiebreak;
+  const action = (selected) => roomAction(roomCode, 'tiebreak/decide', participants[0], { choice: selected, initial: true });
+  if (choice === 'pickle') {
+    const race = await Promise.all([action('pickle'), action('pickle')]);
+    assert.deepEqual(race.map((entry) => entry.status).sort(), [200, 409]);
+    const resolved = race.find((entry) => entry.status === 200);
+    assert.equal(resolved.room.status, 'matched');
+    assert.equal(resolved.room.winner.reason, 'pickle');
+    assert.ok(['open', 'closer', 'rating', 'coin'].includes(resolved.room.winner.why));
+    assert.ok(expectedFinalists.some((entry) => entry.optionId === resolved.room.winner.optionId));
+    const guestResult = await call('GET', `/api/rooms/${roomCode}`, { roomToken: participants[1] });
+    assert.deepEqual(guestResult.room.winner, resolved.room.winner);
+    return;
+  }
+  const startedRevote = await action('revote');
+  assert.equal(startedRevote.status, 200, startedRevote.error);
+  const { optionIds, endsAt } = startedRevote.room.tiebreak;
+  assert.equal(startedRevote.room.tiebreak.awaitingChoice, false);
+  assert.ok(new Date(endsAt) > new Date());
+  assert.equal((await action('pickle')).status, 409);
+  const guestRound = await call('GET', `/api/rooms/${roomCode}`, { roomToken: participants[1] });
+  assert.equal(guestRound.room.tiebreak.endsAt, endsAt);
   const first = await roomAction(roomCode, 'tiebreak/vote', participants[0], { optionId: optionIds[0], endsAt });
   assert.equal(first.status, 200, first.error);
-  const second = await roomAction(roomCode, 'tiebreak/vote', participants[1], { optionId: optionIds[1], endsAt });
+  const second = await roomAction(roomCode, 'tiebreak/vote', participants[1], { optionId: optionIds.at(-1), endsAt });
   assert.equal(second.status, 200, second.error);
   assert.equal(second.room.tiebreak.round, 2);
   assert.equal(second.room.tiebreak.swipeSummary, null);
 }
 
-await checkTwoPersonTie('restaurants', (member, card) => member === card ? 'like' : 'dislike', true, [1, 1]);
+await checkTwoPersonTie('restaurants', (member, card) => member === card ? 'like' : 'dislike', true, [1, 1], 1);
 step('two diners with different favorites see split support on the first revote');
 
 await checkTwoPersonTie('restaurants', (member, card) => {
@@ -466,6 +501,15 @@ await checkTwoPersonTie('movies', (member, card) => {
   return card === 2 && member === 0 ? 'super' : 'dislike';
 }, false, [2, 2, 1]);
 step('two viewers see accurate support for shared Likes and a single Super Like');
+
+await checkTwoPersonTie('movies', (member, card) => {
+  if (card < 7) return 'like';
+  return card === 7 && member === 0 ? 'like' : 'dislike';
+}, false, Array(7).fill(2), 2, 'pickle');
+step('Pickle chooses from all seven tied leaders and cannot choose the lower-scoring card');
+
+await checkTwoPersonTie('movies', () => 'like', false, Array(20).fill(2));
+step('all twenty tied movies can receive a revote');
 
 async function finishRoundWithVeto(hostKeepsSuper, guestLikesOption) {
   const created = await call('POST', '/api/rooms', { token, body: { category: 'movies' } });

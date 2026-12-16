@@ -94,11 +94,14 @@ const roomSchema = new Schema(
       endsAt: Date,
       votes: [{ _id: false, memberId: String, optionId: String }],
       noVotes: Boolean,
+      awaitingChoice: Boolean,
       swipeSummary: {
         type: new Schema({
           noSharedPick: Boolean,
           memberCount: Number,
+          score: Number,
           finalists: [{ _id: false, optionId: String, likedBy: Number }],
+          otherOptions: [{ _id: false, optionId: String, score: Number, likedBy: Number }],
         }, { _id: false }),
         default: undefined,
       },
