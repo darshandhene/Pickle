@@ -467,5 +467,66 @@ await checkTwoPersonTie('movies', (member, card) => {
 }, false, [2, 2, 1]);
 step('two viewers see accurate support for shared Likes and a single Super Like');
 
+async function finishRoundWithVeto(hostKeepsSuper, guestLikesOption) {
+  const created = await call('POST', '/api/rooms', { token, body: { category: 'movies' } });
+  assert.equal(created.status, 201, created.error);
+  const roomCode = created.room.code;
+  const guest = await roomAction(roomCode, 'join', undefined, { nickname: 'Second Look guest' });
+  assert.equal(guest.status, 201, guest.error);
+  const hostAction = (path, body) => roomAction(roomCode, path, created.roomToken, body);
+  const guestAction = (path, body) => roomAction(roomCode, path, guest.roomToken, body);
+  for (const rt of [created.roomToken, guest.roomToken]) {
+    assert.equal((await ready(roomCode, rt)).status, 200);
+  }
+  const started = await hostAction('start');
+  assert.equal(started.status, 200, started.error);
+  const [vetoed, favorite, ...rest] = started.room.options.map((option) => option.id);
+  assert.ok(vetoed && favorite && rest.length);
+  for (const optionId of [vetoed, favorite, ...rest]) {
+    const value = optionId === vetoed ? 'like' : optionId === favorite && hostKeepsSuper ? 'super' : 'dislike';
+    assert.equal((await hostAction('swipes', { optionId, value })).status, 200);
+  }
+  for (const optionId of [favorite, ...rest]) {
+    const value = optionId === favorite && guestLikesOption ? 'like' : 'dislike';
+    assert.equal((await guestAction('swipes', { optionId, value })).status, 200);
+  }
+  const result = await guestAction('swipes', { optionId: vetoed, value: 'veto' });
+  assert.equal(result.status, 200, result.error);
+  return { result, hostId: created.me.id, favorite, vetoed, hostAction, guestAction };
+}
+
+const vetoedLike = await finishRoundWithVeto(false, true);
+assert.equal(vetoedLike.result.room.status, 'swiping', 'the person whose only Like was vetoed gets a Second Look');
+assert.deepEqual(vetoedLike.result.room.secondLook.memberIds, [vetoedLike.hostId]);
+assert.deepEqual(vetoedLike.result.room.secondLook.optionIds, [vetoedLike.favorite]);
+const allowedPick = await vetoedLike.hostAction('second-look', { optionIds: [vetoedLike.vetoed, vetoedLike.favorite] });
+assert.equal(allowedPick.status, 200, allowedPick.error);
+assert.equal(allowedPick.room.winner.optionId, vetoedLike.favorite);
+assert.equal(allowedPick.room.winner.yes, 2);
+step('vetoing a member’s only Like offers a Second Look at eligible favorites');
+
+const restored = await finishRoundWithVeto(false, true);
+const secondLookVetoId = restored.result.me.swipes.at(-1).voteId;
+const restoredVote = await restored.guestAction('undo', { voteId: secondLookVetoId });
+assert.equal(restoredVote.undoneVoteId, secondLookVetoId);
+assert.equal(restoredVote.room.secondLook, null);
+const restoredResult = await restored.guestAction('swipes', { optionId: restored.vetoed, value: 'dislike' });
+assert.equal(restoredResult.room.status, 'tiebreak');
+assert.equal(restoredResult.room.secondLook, null);
+assert.ok(restoredResult.room.tiebreak.optionIds.includes(restored.vetoed));
+step('undoing a Veto makes the original Like eligible again');
+
+const eligibleSuper = await finishRoundWithVeto(true, true);
+assert.equal(eligibleSuper.result.room.status, 'matched');
+assert.equal(eligibleSuper.result.room.winner.optionId, eligibleSuper.favorite);
+assert.equal(eligibleSuper.result.room.secondLook, null);
+step('an eligible Super Like skips Second Look');
+
+const allLikesVetoed = await finishRoundWithVeto(false, false);
+assert.equal(allLikesVetoed.result.room.status, 'results');
+assert.equal(allLikesVetoed.result.room.secondLook, null);
+assert.deepEqual(allLikesVetoed.result.room.topPicks, []);
+step('every Like vetoed produces no Second Look candidates');
+
 sock.close();
 console.log('\nAll checks passed.');

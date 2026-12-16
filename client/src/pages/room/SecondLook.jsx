@@ -14,7 +14,7 @@ function useSecondsLeft(endsAt) {
 }
 
 /**
- * You swiped left on everything while the others liked something. Before the result,
+ * You have no Likes among the remaining options. Before the result,
  * one look at their likes: pick any you could live with, or let them choose.
  */
 export default function SecondLook({ room, derived, act, refresh }) {
@@ -42,7 +42,7 @@ export default function SecondLook({ room, derived, act, refresh }) {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="space-y-2 text-center">
-        <h1 className="text-title">You passed on everything</h1>
+        <h1 className="text-title">Take a second look</h1>
         <p className="text-label-2">
           These are the {others} the others liked. Tap any you could live with, or let them choose.
         </p>

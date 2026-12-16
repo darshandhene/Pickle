@@ -121,22 +121,28 @@ export function advance(room) {
   return decide(room);
 }
 
-const yesCount = (room, memberId) =>
-  memberSwipes(room, memberId).filter((s) => s.value === 'like' || s.value === 'super').length;
-
-/** The cards the others liked, best first: what someone who liked nothing gets to look at again. */
+/** The cards the others liked, best first: what someone without an eligible Like gets to review. */
 export function secondLookCards(room) {
   return topPicks(room, SECOND_LOOK_CARDS).map((p) => p.optionId);
 }
 
 /**
- * People who finished without a single like, while others did like something.
+ * People who finished without an eligible Like, while others liked an eligible card.
  * Their silence would hand the decision to the rest, so they get one second look first.
  */
 export function pendingSecondLook(room) {
-  if (room.status !== 'swiping' || !topPicks(room, 1).length) return [];
-  return activeMembers(room).filter(
-    (m) => !m.secondLookDone && memberState(room, m.id).finished && yesCount(room, m.id) === 0,
+  if (room.status !== 'swiping') return [];
+  const members = activeMembers(room);
+  const vetoed = vetoedIds(room);
+  const eligible = new Set(room.options.filter((option) => !vetoed.has(option.id)).map((option) => option.id));
+  const membersWithLikes = new Set(
+    room.swipes
+      .filter((swipe) => eligible.has(swipe.optionId) && (swipe.value === 'like' || swipe.value === 'super'))
+      .map((swipe) => swipe.memberId),
+  );
+  if (!members.some((member) => membersWithLikes.has(member.id))) return [];
+  return members.filter(
+    (member) => !member.secondLookDone && !membersWithLikes.has(member.id) && memberState(room, member.id, vetoed).finished,
   );
 }
 
