@@ -11,6 +11,75 @@ function useCountdown(endsAt) {
   return Math.ceil(left / 1000);
 }
 
+function swipeTieHeading(room) {
+  const summary = room.tiebreak.swipeSummary;
+  if (summary?.memberCount !== 2) return null;
+  if (room.category === 'restaurants' && summary.noSharedPick) return 'No shared pick';
+  if (room.category === 'movies') {
+    const shared = summary.finalists.filter(({ likedBy }) => likedBy === summary.memberCount).length;
+    if (shared >= 2) return `You agreed on ${shared} movies`;
+  }
+  return null;
+}
+
+function TieDecision({ room, derived, act }) {
+  const [busy, setBusy] = useState(null);
+  const { swipeSummary } = room.tiebreak;
+  const { finalists, otherOptions, memberCount, score } = swipeSummary;
+  const count = finalists.length;
+  const category = room.category === 'restaurants' ? 'restaurants' : 'movies';
+  const tieHeading = `${count} ${category} tied for first`;
+  const heading = swipeTieHeading(room);
+  const choose = async (choice) => {
+    setBusy(choice);
+    await act('/tiebreak/decide', { choice, initial: true });
+    setBusy(null);
+  };
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <div className="space-y-2 text-center">
+        <h1 className="text-title">{heading || tieHeading}</h1>
+        <p className="text-label-2">
+          {heading && `${tieHeading}. `}Each scored {score} {score === 1 ? 'point' : 'points'}.
+        </p>
+      </div>
+      {derived.isHost ? (
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+          <Button size="lg" onClick={() => choose('revote')} loading={busy === 'revote'} disabled={Boolean(busy)}>
+            Start revote
+          </Button>
+          <Button variant="secondary" size="lg" onClick={() => choose('pickle')} loading={busy === 'pickle'} disabled={Boolean(busy)}>
+            Let Pickle choose
+          </Button>
+        </div>
+      ) : (
+        <p className="text-center text-label-2" role="status">The host will start a revote or let Pickle choose.</p>
+      )}
+      <ScoreList title="Tied for first" options={finalists} memberCount={memberCount} tiedScore={score} optionById={derived.optionById} />
+      {otherOptions.length > 0 && (
+        <ScoreList title="Other options" options={otherOptions} memberCount={memberCount} optionById={derived.optionById} />
+      )}
+    </div>
+  );
+}
+
+function ScoreList({ title, options, memberCount, tiedScore, optionById }) {
+  return (
+    <section className="space-y-2">
+      <h2 className="text-heading">{title}</h2>
+      <ul className="divide-y divide-line rounded-2xl bg-surface px-4 ring-1 ring-line">
+        {options.map(({ optionId, score = tiedScore, likedBy }) => (
+          <li key={optionId} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+            <span className="font-semibold">{optionById(optionId)?.title}</span>
+            <span className="text-sm text-label-2">{score} {score === 1 ? 'point' : 'points'} · Liked by {likedBy} of {memberCount}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Revote({ room, me, derived, act, refresh }) {
   const seconds = useCountdown(room.tiebreak.endsAt);
   const [voting, setVoting] = useState(null);
@@ -27,6 +96,10 @@ function Revote({ room, me, derived, act, refresh }) {
     if (staleVote) void refresh().finally(() => setStaleVote(null));
   }, [staleVote, refresh]);
   const myVote = (staleVote ? null : me.tiebreakVote) || voting;
+  const { round: roundNumber, optionIds, swipeSummary } = room.tiebreak;
+  const heading = roundNumber > 1
+    ? `Still tied! Revote ${roundNumber}`
+    : swipeTieHeading(room) || 'It’s a tie! Revote';
 
   // If the timer ran out and no live update arrived, re-fetch (the server settles expired votes on read).
   useEffect(() => {
@@ -45,27 +118,30 @@ function Revote({ room, me, derived, act, refresh }) {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <div className="text-center">
+      <div className="sticky top-0 z-10 bg-canvas py-2 text-center">
         <p
-          className={`mx-auto mb-2 flex h-20 w-20 items-center justify-center rounded-full text-3xl font-bold tabular-nums text-canvas ${
+          className={`mx-auto flex h-11 w-16 items-center justify-center rounded-full text-xl font-bold tabular-nums text-canvas ${
             seconds <= 5 ? 'bg-red-400' : 'bg-pickle-500'
           }`}
           aria-label={`${seconds} seconds left`}
           role="timer"
         >
-          {seconds}
+          {seconds}s
         </p>
-        <h1 className="text-title">{room.tiebreak.round > 1 ? `Still tied! Revote ${room.tiebreak.round}` : 'It’s a tie! Revote'}</h1>
+      </div>
+      <div className="text-center">
+        <h1 className="text-title">{heading}</h1>
         <p className="text-label-3" role="status" aria-live="polite">
           {myVote
             ? `Vote locked in. ${room.tiebreak.voteCount} of ${room.members.length} voted.`
-            : `${room.tiebreak.optionIds.length} options got the same votes. Tap your favorite, one vote each.`}
+            : 'Tap your favorite finalist. One vote each.'}
         </p>
       </div>
-      <div className={`grid gap-4 sm:grid-cols-2 ${room.tiebreak.optionIds.length > 2 ? "lg:grid-cols-3" : ""}`}>
-        {room.tiebreak.optionIds.map((id) => {
+      <div className={`grid gap-4 sm:grid-cols-2 ${optionIds.length > 2 ? "lg:grid-cols-3" : ""}`}>
+        {optionIds.map((id) => {
           const o = derived.optionById(id);
           const chosen = myVote === id;
+          const support = swipeSummary?.finalists.find(({ optionId }) => optionId === id);
           return (
             <button
               key={id}
@@ -73,7 +149,7 @@ function Revote({ room, me, derived, act, refresh }) {
               onClick={() => vote(id)}
               disabled={Boolean(myVote) || seconds === 0}
               aria-pressed={chosen}
-              className={`overflow-hidden rounded-3xl bg-surface text-left shadow-sm ring-4 transition-[box-shadow,opacity,transform] duration-150 ease-out active:scale-[0.98] ${
+              className={`scroll-mt-20 overflow-hidden rounded-3xl bg-surface text-left shadow-sm ring-4 transition-[box-shadow,opacity,transform] duration-150 ease-out active:scale-[0.98] ${
                 chosen ? 'ring-pickle-500' : 'ring-transparent hover:ring-pickle-200'
               } ${myVote && !chosen ? 'opacity-50' : ''}`}
             >
@@ -81,6 +157,7 @@ function Revote({ room, me, derived, act, refresh }) {
               <div className="space-y-1 p-4">
                 <p className="font-bold">{o.title}</p>
                 <OptionFacts option={o} category={room.category} />
+                {support && <p className="text-sm text-label-2">Liked by {support.likedBy} of {swipeSummary.memberCount}</p>}
                 {chosen && <p className="pt-1 text-sm font-bold text-pickle-700">✓ Your vote</p>}
               </div>
             </button>
@@ -140,5 +217,6 @@ function Stalled({ room, derived, act }) {
 }
 
 export default function Tiebreak(props) {
+  if (props.room.tiebreak.awaitingChoice) return <TieDecision {...props} />;
   return props.room.tiebreak.stalled ? <Stalled {...props} /> : <Revote {...props} />;
 }

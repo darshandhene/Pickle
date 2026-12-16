@@ -14,15 +14,17 @@ function useSecondsLeft(endsAt) {
 }
 
 /**
- * You swiped left on everything while the others liked something. Before the result,
+ * You have no Likes among the remaining options. Before the result,
  * one look at their likes: pick any you could live with, or let them choose.
  */
-export default function SecondLook({ room, derived, act, refresh }) {
+export default function SecondLook({ room, me, derived, act, refresh }) {
   const { optionIds, endsAt } = room.secondLook;
   const seconds = useSecondsLeft(endsAt);
   const [chosen, setChosen] = useState([]);
   const [busy, setBusy] = useState(null);
   const others = room.category === 'movies' ? 'movies' : 'places';
+  const likes = me.swipes.filter(({ value }) => value === 'like' || value === 'super');
+  const onlyLikeVetoed = likes.length === 1 && room.vetoed.includes(likes[0].optionId);
 
   // Time's up: the server moves the group on; fetch in case the live update is late.
   useEffect(() => {
@@ -42,7 +44,8 @@ export default function SecondLook({ room, derived, act, refresh }) {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="space-y-2 text-center">
-        <h1 className="text-title">You passed on everything</h1>
+        <h1 className="text-title">Take a second look</h1>
+        {onlyLikeVetoed && <p className="text-label-2">Your only like was vetoed.</p>}
         <p className="text-label-2">
           These are the {others} the others liked. Tap any you could live with, or let them choose.
         </p>

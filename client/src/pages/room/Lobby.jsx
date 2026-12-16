@@ -21,6 +21,7 @@ const CUISINE_TILES = [
   ['Korean', 'Korean', 130, 720], ['Mediterranean', 'Mediterranean', 374, 720], ['Mexican', 'Mexican', 646, 722], ['Middle Eastern', 'Middle Eastern', 896, 723],
   ['Pizza', 'Pizza', 129, 832], ['Thai', 'Thai', 373, 831], ['Vegan', 'Vegan', 647, 831], ['Vietnamese', 'Vietnamese', 894, 831],
 ];
+const ROSTER_PREVIEW_SIZE = 6;
 // Movies: the design has no genre artwork, so genres use the 3D pictures in public/emoji.
 const GENRE_TILES = [['', 'Anything'], ...GENRES.map((g) => [g, g === 'Science Fiction' ? 'Sci-fi' : g])];
 const slug = (v) => (v === '' ? 'anything' : v.toLowerCase().replace(/\s+/g, '-'));
@@ -58,18 +59,21 @@ function Glyph({ name }) {
 export default function Lobby({ room, me, derived, act }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [rosterExpanded, setRosterExpanded] = useState(false);
   const [voting, setVoting] = useState(null);
   const [editing, setEditing] = useState(room.needsFilterEdit && derived.isHost);
 
   const restaurants = room.category === 'restaurants';
   const people = room.members;
+  const visiblePeople = rosterExpanded ? people : people.slice(0, ROSTER_PREVIEW_SIZE);
+  const hiddenCount = Math.max(0, people.length - ROSTER_PREVIEW_SIZE);
   const self = people.find((m) => m.id === me.id);
   const isReady = self?.ready ?? false;
   const myVote = voting ?? me.pick; // null = not voted, '' = Anything
   const hasVoted = myVote != null;
   const readyCount = people.filter((m) => m.ready).length;
   const votedCount = room.picks?.voted ?? 0;
-  const canStart = !room.needsFilterEdit && people.length >= 2 && people.length <= 8 && people.every((m) => m.ready);
+  const canStart = !room.needsFilterEdit && people.length >= 2 && readyCount === people.length;
   const showStart = derived.isHost && canStart;
   const url = joinUrl(room.code);
   const tiles = restaurants ? CUISINE_TILES : GENRE_TILES;
@@ -115,7 +119,6 @@ export default function Lobby({ room, me, derived, act }) {
   let notice = null;
   if (derived.isHost && room.needsFilterEdit) notice = 'Save the new filters before starting.';
   else if (derived.isHost && people.length < 2) notice = 'Invite at least one friend to start.';
-  else if (people.length > 8) notice = 'Only eight people can play at once.';
 
   return (
     <div className="pk-lobby">
@@ -177,8 +180,8 @@ export default function Lobby({ room, me, derived, act }) {
               {readyCount} of {people.length} ready
             </small>
           </div>
-          <ul>
-            {people.map((m) => (
+          <ul id="lobby-roster" className={rosterExpanded ? 'max-h-72 overflow-y-auto' : undefined}>
+            {visiblePeople.map((m) => (
               <li key={m.id}>
                 <span className="pk-avatar-wrap">
                   <Avatar name={m.nickname} avatar={m.avatar} />
@@ -192,6 +195,17 @@ export default function Lobby({ room, me, derived, act }) {
               </li>
             ))}
           </ul>
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              className="pk-undo"
+              aria-expanded={rosterExpanded}
+              aria-controls="lobby-roster"
+              onClick={() => setRosterExpanded((expanded) => !expanded)}
+            >
+              {rosterExpanded ? 'Show fewer players' : `Show ${hiddenCount} more ${hiddenCount === 1 ? 'player' : 'players'}`}
+            </button>
+          )}
           <div className="pk-between pk-choice">
             <span>Your vote</span>
             <strong key={hasVoted ? `v-${myVote}` : 'none'}>{hasVoted ? labelOf(myVote) : `Choose a ${noun}`}</strong>

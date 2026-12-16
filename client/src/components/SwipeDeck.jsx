@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
-import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'framer-motion';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence, animate, motion, useDragControls, useMotionValue, useTransform } from 'framer-motion';
 import OptionCard from './OptionCard.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import DetailsDialog from './DetailsDialog.jsx';
 import Icon from './Icon.jsx';
+import { useToast } from '../lib/toast.jsx';
 
 // Where the deck goes when a card leaves, and how.
 // Pointer-driven exits are springs that inherit the finger's velocity (no seam
@@ -40,7 +41,8 @@ const haptic = (pattern) => {
   }
 };
 
-function DeckCard({ option, category, isTop, instant, onDecide }) {
+function DeckCard({ option, category, isTop, instant, onDragStart, onDragEnd }) {
+  const dragControls = useDragControls();
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-300, 300], [-14, 14]);
   const yesOpacity = useTransform(x, [24, 110], [0, 1]);
@@ -56,17 +58,28 @@ function DeckCard({ option, category, isTop, instant, onDecide }) {
       exit="exit"
       variants={variants}
       drag={isTop ? 'x' : false}
+      dragControls={dragControls}
       dragMomentum={false}
-      onDragEnd={(_, info) => {
-        const v = info.velocity.x;
+      onDragStart={() => {
+        onDragStart(option.id, () => {
+          dragControls.cancel();
+          x.set(0);
+        });
+      }}
+      onDragEnd={(event, info) => {
+        // Framer Motion also calls onDragEnd for pointercancel with the last drag offset.
+        const released = event.type === 'pointerup';
+        const v = released ? info.velocity.x : 0;
         const dx = info.offset.x;
         const landing = dx + project(v);
         // A flick counts if it's heading the way the card already moved, and moved enough to be intentional.
-        const intentional = Math.abs(dx) >= MIN_TRAVEL && Math.sign(landing) === Math.sign(dx);
+        const intentional = released && Math.abs(dx) >= MIN_TRAVEL && Math.sign(landing) === Math.sign(dx);
         const dir = intentional && landing > COMMIT_DISTANCE ? 1 : intentional && landing < -COMMIT_DISTANCE ? -1 : 0;
+        const value = dir === 0 ? null : dir > 0 ? 'like' : 'dislike';
+        const committed = onDragEnd(option.id, value);
         // Framer runs its own end-of-drag animation right after this callback; start ours a frame later so it wins.
         requestAnimationFrame(() => {
-          if (dir) {
+          if (committed) {
             // Committed: keep flying the way the finger threw it, at the finger's speed.
             animate(x, dir * OFFSCREEN, { type: 'spring', bounce: 0, duration: 0.45, velocity: dir > 0 ? Math.max(v, 900) : Math.min(v, -900) });
           } else {
@@ -74,7 +87,6 @@ function DeckCard({ option, category, isTop, instant, onDecide }) {
             animate(x, 0, { type: 'spring', bounce: 0, duration: 0.35, velocity: v });
           }
         });
-        if (dir) onDecide(dir > 0 ? 'like' : 'dislike');
       }}
       aria-hidden={!isTop}
     >
@@ -125,54 +137,89 @@ function RoundButton({ label, onClick, disabled, className = '', size = 'md', ch
 export default function SwipeDeck({ cards, total, category, onSwipe, onUndo, canUndo, superUsed, vetoUsed }) {
   const [exit, setExit] = useState(() => exitFor('like'));
   const [instant, setInstant] = useState(false);
-  const [confirmVeto, setConfirmVeto] = useState(false);
-  const [showDetails, setShowDetails] = useState(false);
+  const [dialog, setDialog] = useState(null);
+  const toast = useToast();
   const top = cards[0];
+  const topId = top?.id;
+  const currentTopId = useRef(topId);
+  const drag = useRef(null);
   const position = total - cards.length + 1;
+  const activeDialog = dialog?.option.id === topId ? dialog : null;
+
+  useLayoutEffect(() => {
+    currentTopId.current = topId;
+    return () => { currentTopId.current = undefined; };
+  }, [topId]);
+
+  useLayoutEffect(() => {
+    const staleDialog = dialog && dialog.option.id !== topId;
+    const staleDrag = drag.current && drag.current.optionId !== topId ? drag.current : null;
+    if (staleDialog) setDialog(null);
+    if (staleDrag) {
+      drag.current = null;
+      staleDrag.cancel();
+    }
+    if (staleDialog || staleDrag) toast('That option is no longer available.');
+  }, [dialog, topId, toast]);
 
   const commit = useCallback(
-    (value, how = {}) => {
-      if (!top) return;
+    (optionId, value, how = {}) => {
+      if (!optionId || optionId !== currentTopId.current) return false;
       setInstant(how.source === 'keyboard');
       setExit(exitFor(value, how));
       if (how.source === 'drag') haptic(8);
-      onSwipe(top, value);
+      onSwipe(optionId, value);
+      return true;
     },
-    [top, onSwipe],
+    [onSwipe],
   );
+
+  const startDrag = (optionId, cancel) => {
+    if (optionId !== currentTopId.current) {
+      cancel();
+      return;
+    }
+    drag.current = { optionId, cancel };
+  };
+
+  const finishDrag = (optionId, value) => {
+    if (drag.current?.optionId !== optionId) return false;
+    drag.current = null;
+    return value ? commit(optionId, value, { source: 'drag' }) : false;
+  };
 
   const decide = useCallback(
     (value, how = {}) => {
-      if (!top) return;
+      if (!top || top.id !== currentTopId.current) return;
       if (value === 'super' && superUsed) return;
       if (value === 'veto') {
-        if (!vetoUsed) setConfirmVeto(true);
+        if (!vetoUsed) setDialog({ kind: 'veto', option: top });
         return;
       }
-      commit(value, how);
+      commit(top.id, value, how);
     },
     [top, superUsed, vetoUsed, commit],
   );
 
   useEffect(() => {
     const onKey = (e) => {
-      if (confirmVeto || showDetails || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (dialog || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       const map = { ArrowRight: 'like', ArrowLeft: 'dislike', ArrowUp: 'super', ArrowDown: 'veto' };
       if (map[e.key]) {
         e.preventDefault();
-        decide(map[e.key], { source: 'keyboard' });
+        if (!e.repeat) decide(map[e.key], { source: 'keyboard' });
       } else if (e.key === 'i' || e.key === 'I') {
         e.preventDefault();
-        setShowDetails(true);
+        if (top) setDialog({ kind: 'details', option: top });
       } else if ((e.key === 'Backspace' || e.key === 'z') && canUndo) {
         e.preventDefault();
-        onUndo();
+        if (!e.repeat) onUndo();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [decide, onUndo, canUndo, confirmVeto, showDetails]);
+  }, [decide, onUndo, canUndo, dialog, top]);
 
   return (
     <div className="flex flex-col items-center gap-5">
@@ -189,9 +236,10 @@ export default function SwipeDeck({ cards, total, category, onSwipe, onUndo, can
                 key={o.id}
                 option={o}
                 category={category}
-                isTop={o.id === top.id}
+                isTop={o.id === topId}
                 instant={instant}
-                onDecide={(value, how) => decide(value, { ...how, source: 'drag' })}
+                onDragStart={startDrag}
+                onDragEnd={finishDrag}
               />
             ))}
         </AnimatePresence>
@@ -199,7 +247,7 @@ export default function SwipeDeck({ cards, total, category, onSwipe, onUndo, can
         {top && (
           <button
             type="button"
-            onClick={() => setShowDetails(true)}
+            onClick={() => setDialog({ kind: 'details', option: top })}
             aria-label={`Details for ${top.title} (I)`}
             title="Details · I"
             className="absolute top-4 right-4 z-10 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-canvas/55 px-4 text-sm font-medium text-white ring-1 ring-white/30 backdrop-blur-md transition-[transform,background-color] duration-150 ease-out hover:bg-canvas/75 active:scale-95"
@@ -245,7 +293,7 @@ export default function SwipeDeck({ cards, total, category, onSwipe, onUndo, can
       </p>
 
       <ConfirmDialog
-        open={confirmVeto}
+        open={activeDialog?.kind === 'veto'}
         eyebrow="Use your one veto?"
         title={
           <>
@@ -254,22 +302,22 @@ export default function SwipeDeck({ cards, total, category, onSwipe, onUndo, can
         }
         confirmLabel="Yes, veto"
         cancelLabel="Keep it"
-        onCancel={() => setConfirmVeto(false)}
+        onCancel={() => setDialog(null)}
         onConfirm={() => {
-          setConfirmVeto(false);
-          commit('veto');
+          setDialog(null);
+          if (activeDialog?.kind === 'veto') commit(activeDialog.option.id, 'veto');
         }}
       >
-        This removes {top?.title ?? 'it'} for everyone in the room. You only get one Veto, so save it for a hard no like an
+        This removes {activeDialog?.option.title ?? 'it'} for everyone in the room. You only get one Veto, so save it for a hard no like an
         allergy. Nobody will see that it was you, and Undo gives your Veto back.
       </ConfirmDialog>
       <DetailsDialog
-        option={showDetails ? top : null}
+        option={activeDialog?.kind === 'details' ? activeDialog.option : null}
         category={category}
-        onClose={() => setShowDetails(false)}
+        onClose={() => setDialog(null)}
         onVote={(value) => {
-          setShowDetails(false);
-          commit(value);
+          setDialog(null);
+          if (activeDialog?.kind === 'details') commit(activeDialog.option.id, value);
         }}
       />
     </div>

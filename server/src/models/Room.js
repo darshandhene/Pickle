@@ -51,6 +51,8 @@ const memberSchema = new Schema(
 
 const swipeSchema = new Schema(
   {
+    voteId: String,
+    originalValue: String,
     memberId: { type: String, required: true },
     optionId: { type: String, required: true },
     value: { type: String, enum: ['like', 'dislike', 'super', 'veto'], required: true },
@@ -78,6 +80,7 @@ const roomSchema = new Schema(
     options: [optionSchema],
     members: [memberSchema],
     swipes: [swipeSchema],
+    undoneSwipes: [{ _id: false, memberId: String, voteId: String, optionId: String, value: String }],
     winner: {
       optionId: String,
       reason: { type: String, enum: ['unanimous', 'majority', 'top-pick', 'tiebreak', 'pickle'] },
@@ -91,6 +94,17 @@ const roomSchema = new Schema(
       endsAt: Date,
       votes: [{ _id: false, memberId: String, optionId: String }],
       noVotes: Boolean,
+      awaitingChoice: Boolean,
+      swipeSummary: {
+        type: new Schema({
+          noSharedPick: Boolean,
+          memberCount: Number,
+          score: Number,
+          finalists: [{ _id: false, optionId: String, likedBy: Number }],
+          otherOptions: [{ _id: false, optionId: String, score: Number, likedBy: Number }],
+        }, { _id: false }),
+        default: undefined,
+      },
       // Still tied after a revote: the timer stops and the group chooses "Revote again" or "Let Pickle pick".
       stalled: Boolean,
     },

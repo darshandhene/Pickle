@@ -1,6 +1,7 @@
 // End-to-end check of a group session against a running API.
 // Usage: API=http://localhost:4000 node scripts/flow-test.js
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { io } from 'socket.io-client';
 
 const API = process.env.API || 'http://localhost:4000';
@@ -64,13 +65,14 @@ const g2 = await call('POST', `/api/rooms/${code}/join`, { body: { nickname: 'ra
 assert.equal(g2.me.nickname, 'ravi 2');
 step('two guests joined (duplicate nickname de-duplicated)');
 
-const extra = await Promise.all(Array.from({ length: 5 }, (_, i) =>
+const extra = await Promise.all(Array.from({ length: 6 }, (_, i) =>
   roomAction(code, 'join', undefined, { nickname: `Extra ${i}` }),
 ));
 assert.ok(extra.every((guest) => guest.status === 201));
-assert.equal((await roomAction(code, 'join', undefined, { nickname: 'Ninth' })).status, 409);
+const expandedRoom = await call('GET', `/api/rooms/${code}`, { roomToken: host });
+assert.equal(expandedRoom.room.members.length, 9);
 for (const guest of extra) assert.equal((await roomAction(code, 'leave', guest.roomToken)).status, 200);
-step('six-character room and capacity enforced');
+step('six-character room accepts a ninth player');
 
 // Live updates over Socket.IO
 const sock = io(API, { transports: ['websocket'] });
@@ -110,24 +112,71 @@ const [a, b, c] = deck.map((o) => o.id);
 const swipe = (rt, optionId, value) => call('POST', `/api/rooms/${code}/swipes`, { roomToken: rt, body: { optionId, value } });
 
 // Veto removes a card for everyone; second veto blocked
-assert.equal((await swipe(g2.roomToken, a, 'veto')).status, 200);
+const veto = await swipe(g2.roomToken, a, 'veto');
+assert.equal(veto.status, 200);
 assert.equal((await swipe(host, a, 'like')).status, 409);
 assert.equal((await swipe(g2.roomToken, b, 'veto')).status, 409);
-const vetoUndo = await roomAction(code, 'undo', g2.roomToken);
+const vetoId = veto.me.swipes.at(-1).voteId;
+const vetoUndo = await roomAction(code, 'undo', g2.roomToken, { voteId: vetoId });
+assert.equal(vetoUndo.undoneVoteId, vetoId);
 assert.equal(vetoUndo.me.vetoUsed, false);
 assert.ok(!vetoUndo.room.vetoed.includes(a));
 assert.equal((await swipe(g2.roomToken, a, 'veto')).status, 200);
 step('veto removes a card for everyone and Undo restores the token and card');
 
-// Undo
-await swipe(host, b, 'dislike');
-const undone = await call('POST', `/api/rooms/${code}/undo`, { roomToken: host });
-assert.equal(undone.me.swipes.length, 0);
-assert.equal((await swipe(host, b, 'super')).me.superUsed, true);
-const superUndo = await roomAction(code, 'undo', host);
+// Repeated Undo requests must only remove the same intended vote.
+const earlier = await swipe(host, b, 'dislike');
+const latest = await swipe(host, c, 'super');
+assert.equal(latest.me.superUsed, true);
+const duplicateBody = { voteId: latest.me.swipes.at(-1).voteId };
+const undo = (rt, voteId) => roomAction(code, 'undo', rt, { voteId });
+const concurrentUndos = await Promise.all([
+  roomAction(code, 'undo', host, duplicateBody),
+  roomAction(code, 'undo', host, duplicateBody),
+]);
+for (const response of concurrentUndos) {
+  assert.equal(response.status, 200, response.error);
+  assert.deepEqual(response.me.swipes, earlier.me.swipes, 'duplicate Undo must preserve the earlier swipe');
+  assert.equal(response.me.superUsed, false);
+}
+assert.deepEqual(concurrentUndos.map((response) => response.undoneVoteId).sort(), [duplicateBody.voteId, null].sort());
+
+const replacement = await swipe(host, c, 'super');
+const replacementId = replacement.me.swipes.at(-1).voteId;
+assert.ok(replacementId);
+assert.notEqual(replacementId, duplicateBody.voteId);
+const delayed = await undo(host, duplicateBody.voteId);
+assert.equal(delayed.undoneVoteId, null);
+assert.deepEqual(delayed.me.swipes, replacement.me.swipes);
+const earlierId = earlier.me.swipes[0].voteId;
+assert.ok(earlierId);
+assert.equal((await undo(host, earlierId)).status, 409, 'an older vote cannot be undone');
+assert.equal((await roomAction(code, 'undo', host)).status, 400, 'Undo requires a vote ID');
+const superUndo = await undo(host, replacementId);
+assert.equal(superUndo.undoneVoteId, replacementId);
 assert.equal(superUndo.me.superUsed, false);
-assert.deepEqual(superUndo.me.swipes, []);
-step('undo last swipe and restore a spent Super Like');
+assert.deepEqual((await undo(host, earlierId)).me.swipes, []);
+step('targeted Undo is safe to repeat and restores a spent Super Like');
+
+const retryableSwipe = { optionId: b, value: 'like', voteId: randomUUID() };
+const sendRetryable = (body = retryableSwipe) => roomAction(code, 'swipes', host, body);
+const attempts = await Promise.all([sendRetryable(), sendRetryable()]);
+for (const response of attempts) {
+  assert.equal(response.status, 200, 'an identical swipe retry should succeed');
+  assert.deepEqual(response.me.swipes, [retryableSwipe]);
+}
+assert.equal((await sendRetryable({ ...retryableSwipe, value: 'dislike' })).status, 409);
+assert.equal((await sendRetryable({ ...retryableSwipe, optionId: c })).status, 409);
+assert.equal((await sendRetryable({ ...retryableSwipe, voteId: 'invalid' })).status, 400);
+assert.equal((await undo(host, retryableSwipe.voteId)).undoneVoteId, retryableSwipe.voteId);
+assert.deepEqual((await sendRetryable()).me.swipes, [], 'replay must not restore an undone swipe');
+assert.equal((await sendRetryable({ ...retryableSwipe, value: 'dislike' })).status, 409);
+const freshSwipe = { ...retryableSwipe, voteId: randomUUID() };
+assert.deepEqual((await sendRetryable(freshSwipe)).me.swipes, [freshSwipe]);
+assert.deepEqual((await sendRetryable()).me.swipes, [freshSwipe]);
+assert.equal((await undo(host, freshSwipe.voteId)).undoneVoteId, freshSwipe.voteId);
+step('swipe requests are idempotent through Undo and a fresh swipe on the same card');
+
 
 // Unanimous match on c (one Super Like)
 const hostSocket = io(API, { transports: ['websocket'], autoConnect: false });
@@ -140,7 +189,10 @@ assert.equal(saved.status, 200);
 hostSocket.connect();
 const recovered = await subscribeHost();
 assert.ok(recovered.room.revision > beforeSwipe.room.revision);
-assert.deepEqual(recovered.me.swipes, [{ optionId: c, value: 'super' }]);
+assert.deepEqual(recovered.me.swipes, saved.me.swipes);
+assert.equal(recovered.me.swipes[0].optionId, c);
+assert.equal(recovered.me.swipes[0].value, 'super');
+assert.ok(recovered.me.swipes[0].voteId);
 assert.equal(recovered.me.superUsed, true);
 const loaded = await call('GET', `/api/rooms/${code}`, { roomToken: host });
 assert.deepEqual(loaded.me, recovered.me);
@@ -152,19 +204,29 @@ assert.ok(concurrent.every((response) => response.status === 200));
 // Everyone liking a card no longer ends the round: everyone sees every card.
 assert.ok(concurrent.every((response) => response.room.status === 'swiping'));
 let last;
+let finalSwipe;
 for (const rt of [host, g1.roomToken, g2.roomToken]) {
-  for (const id of [b, ...deck.slice(3).map((o) => o.id)]) last = await swipe(rt, id, 'dislike');
+  for (const optionId of [b, ...deck.slice(3).map((o) => o.id)]) {
+    finalSwipe = { optionId, value: 'dislike', voteId: randomUUID() };
+    last = await roomAction(code, 'swipes', rt, finalSwipe);
+  }
 }
 assert.equal(last.room.status, 'matched');
 assert.equal(last.room.winner.optionId, c);
 assert.equal(last.room.winner.reason, 'majority');
+const finalReplay = await roomAction(code, 'swipes', g2.roomToken, finalSwipe);
+assert.equal(finalReplay.status, 200, 'the final swipe can be retried after deciding the winner');
+assert.equal(finalReplay.room.revision, last.room.revision);
+assert.deepEqual(finalReplay.room.winner, last.room.winner);
 await new Promise((r) => setTimeout(r, 300));
 assert.equal(states.at(-1).status, 'matched');
 step('everyone swipes the full deck; the majority pick is broadcast in real time');
 
 // Privacy: public state never includes individual swipes
 assert.ok(!JSON.stringify(last.room).includes('"swipes"'));
-step('nobody sees who said no');
+assert.ok(!JSON.stringify(last.room).includes('voteId'));
+assert.equal((await undo(host, saved.me.swipes[0].voteId)).status, 409, 'finished rounds cannot be undone');
+step('vote IDs are private and finished rounds cannot be undone');
 
 // Rematch -> results path -> tie-breaker
 const rematched = new Promise((resolve) => sock.once('room:rematch', resolve));
@@ -204,14 +266,24 @@ assert.ok(r.room.secondLook.optionIds.includes(ids[0]) && r.room.secondLook.opti
 assert.equal((await roomAction(code2, 'second-look', p1.roomToken, { optionIds: [] })).status, 409, 'only the person who passed answers');
 r = await roomAction(code2, 'second-look', p2.roomToken, { optionIds: [] }); // "Fine, they choose"
 step('passed on everything → second look, then the others decide');
-// ids[0] and ids[1] both got 2 yes votes: an automatic revote between just those two.
+// ids[0] and ids[1] both got 2 yes votes. The host decides how to break the tie.
 assert.equal(r.room.status, 'tiebreak');
 assert.deepEqual(r.room.tiebreak.optionIds, [ids[0], ids[1]]);
-step('tied top picks → automatic revote');
+assert.equal(r.room.tiebreak.awaitingChoice, true, 'the host sees the tie summary before a timer starts');
+assert.equal(r.room.tiebreak.endsAt, null);
+assert.equal((await roomAction(code2, 'tiebreak/vote', p1.roomToken, {
+  optionId: ids[0], endsAt: null,
+})).status, 409);
+assert.equal((await roomAction(code2, 'tiebreak/decide', p1.roomToken, {
+  choice: 'pickle', initial: true,
+})).status, 403);
+step('tied top picks wait for the host to choose');
 assert.deepEqual(r.room.progress, { finished: 3, total: 3 });
 assert.ok(r.room.members.every((member) => !('finished' in member) && !('swipedCount' in member)));
 
-const tb = r;
+const tb = await roomAction(code2, 'tiebreak/decide', host2, { choice: 'revote', initial: true });
+assert.equal(tb.status, 200, tb.error);
+assert.ok(new Date(tb.room.tiebreak.endsAt) > new Date());
 assert.equal((await call('POST', `/api/rooms/${code2}/tiebreak`, { roomToken: host2 })).status, 409);
 const opposing = await roomAction(code2, 'tiebreak/vote', p2.roomToken, { optionId: tb.room.tiebreak.optionIds[0] });
 assert.equal(opposing.me.tiebreakVote, tb.room.tiebreak.optionIds[0]);
@@ -344,5 +416,162 @@ assert.equal((await roomAction(leaveCode, 'leave', staying.roomToken)).status, 2
 assert.equal((await call('GET', `/api/rooms/${leaveCode}`)).room.status, 'closed');
 departureSocket.close();
 step('explicit leave removes veto and completion contribution and revokes the socket');
+async function checkTwoPersonTie(category, votePattern, noSharedPick, expectedSupport, score = 2, choice = 'revote') {
+  const created = await call('POST', '/api/rooms', { token, body: { category } });
+  assert.equal(created.status, 201, created.error);
+  const roomCode = created.room.code;
+  const guest = await roomAction(roomCode, 'join', undefined, { nickname: 'Tie guest' });
+  assert.equal(guest.status, 201, guest.error);
+  const participants = [created.roomToken, guest.roomToken];
+  for (const rt of participants) assert.equal((await ready(roomCode, rt)).status, 200);
+  const started = await roomAction(roomCode, 'start', created.roomToken);
+  assert.equal(started.status, 200, started.error);
+  const options = started.room.options;
+  assert.ok(options.length >= expectedSupport.length);
+
+  let result;
+  for (const [index, rt] of participants.entries()) {
+    for (const [position, { id: optionId }] of options.entries()) {
+      const value = votePattern(index, position);
+      result = await roomAction(roomCode, 'swipes', rt, { optionId, value });
+      assert.equal(result.status, 200, result.error);
+    }
+  }
+
+  assert.equal(result.room.status, 'tiebreak');
+  assert.equal(result.room.tiebreak.round, 1);
+  assert.equal(result.room.tiebreak.awaitingChoice, true);
+  assert.equal(result.room.tiebreak.endsAt, null);
+  const expectedFinalists = expectedSupport.map((likedBy, i) => ({ optionId: options[i].id, likedBy }));
+  const sorted = (finalists) => [...finalists].sort((a, b) => a.optionId.localeCompare(b.optionId));
+  for (const rt of participants) {
+    const reloaded = await call('GET', `/api/rooms/${roomCode}`, { roomToken: rt });
+    assert.equal(reloaded.status, 200, reloaded.error);
+    const { swipeSummary } = reloaded.room.tiebreak;
+    assert.equal(swipeSummary?.noSharedPick, noSharedPick, 'first revote includes a swipe summary');
+    assert.equal(swipeSummary.memberCount, 2);
+    assert.equal(swipeSummary.score, score);
+    assert.equal(swipeSummary.otherOptions.length, options.length - expectedFinalists.length);
+    assert.ok(swipeSummary.otherOptions.every((option) => option.score < score));
+    assert.deepEqual(sorted(swipeSummary.finalists), sorted(expectedFinalists));
+  }
+
+  const action = (selected) => roomAction(roomCode, 'tiebreak/decide', participants[0], { choice: selected, initial: true });
+  if (choice === 'pickle') {
+    const race = await Promise.all([action('pickle'), action('pickle')]);
+    assert.deepEqual(race.map((entry) => entry.status).sort(), [200, 409]);
+    const resolved = race.find((entry) => entry.status === 200);
+    assert.equal(resolved.room.status, 'matched');
+    assert.equal(resolved.room.winner.reason, 'pickle');
+    assert.ok(['open', 'closer', 'rating', 'coin'].includes(resolved.room.winner.why));
+    assert.ok(expectedFinalists.some((entry) => entry.optionId === resolved.room.winner.optionId));
+    const guestResult = await call('GET', `/api/rooms/${roomCode}`, { roomToken: participants[1] });
+    assert.deepEqual(guestResult.room.winner, resolved.room.winner);
+    return;
+  }
+  const startedRevote = await action('revote');
+  assert.equal(startedRevote.status, 200, startedRevote.error);
+  const { optionIds, endsAt } = startedRevote.room.tiebreak;
+  assert.equal(startedRevote.room.tiebreak.awaitingChoice, false);
+  assert.ok(new Date(endsAt) > new Date());
+  assert.equal((await action('pickle')).status, 409);
+  const guestRound = await call('GET', `/api/rooms/${roomCode}`, { roomToken: participants[1] });
+  assert.equal(guestRound.room.tiebreak.endsAt, endsAt);
+  const first = await roomAction(roomCode, 'tiebreak/vote', participants[0], { optionId: optionIds[0], endsAt });
+  assert.equal(first.status, 200, first.error);
+  const second = await roomAction(roomCode, 'tiebreak/vote', participants[1], { optionId: optionIds.at(-1), endsAt });
+  assert.equal(second.status, 200, second.error);
+  assert.equal(second.room.tiebreak.round, 2);
+  assert.equal(second.room.tiebreak.swipeSummary, null);
+}
+
+await checkTwoPersonTie('restaurants', (member, card) => member === card ? 'like' : 'dislike', true, [1, 1], 1);
+step('two diners with different favorites see split support on the first revote');
+
+await checkTwoPersonTie('restaurants', (member, card) => {
+  if (card === 0) return 'like';
+  return card === 1 && member === 0 ? 'super' : 'dislike';
+}, false, [2, 1]);
+step('a mutually liked restaurant keeps the standard score-tie explanation');
+
+await checkTwoPersonTie('movies', (_member, card) => card < 6 ? 'like' : 'dislike', false, [2, 2, 2, 2, 2, 2]);
+step('two viewers who like the same six movies see every shared finalist');
+
+await checkTwoPersonTie('movies', (member, card) => {
+  if (card < 2) return 'like';
+  return card === 2 && member === 0 ? 'super' : 'dislike';
+}, false, [2, 2, 1]);
+step('two viewers see accurate support for shared Likes and a single Super Like');
+
+await checkTwoPersonTie('movies', (member, card) => {
+  if (card < 7) return 'like';
+  return card === 7 && member === 0 ? 'like' : 'dislike';
+}, false, Array(7).fill(2), 2, 'pickle');
+step('Pickle chooses from all seven tied leaders and cannot choose the lower-scoring card');
+
+await checkTwoPersonTie('movies', () => 'like', false, Array(20).fill(2));
+step('all twenty tied movies can receive a revote');
+
+async function finishRoundWithVeto(hostKeepsSuper, guestLikesOption) {
+  const created = await call('POST', '/api/rooms', { token, body: { category: 'movies' } });
+  assert.equal(created.status, 201, created.error);
+  const roomCode = created.room.code;
+  const guest = await roomAction(roomCode, 'join', undefined, { nickname: 'Second Look guest' });
+  assert.equal(guest.status, 201, guest.error);
+  const hostAction = (path, body) => roomAction(roomCode, path, created.roomToken, body);
+  const guestAction = (path, body) => roomAction(roomCode, path, guest.roomToken, body);
+  for (const rt of [created.roomToken, guest.roomToken]) {
+    assert.equal((await ready(roomCode, rt)).status, 200);
+  }
+  const started = await hostAction('start');
+  assert.equal(started.status, 200, started.error);
+  const [vetoed, favorite, ...rest] = started.room.options.map((option) => option.id);
+  assert.ok(vetoed && favorite && rest.length);
+  for (const optionId of [vetoed, favorite, ...rest]) {
+    const value = optionId === vetoed ? 'like' : optionId === favorite && hostKeepsSuper ? 'super' : 'dislike';
+    assert.equal((await hostAction('swipes', { optionId, value })).status, 200);
+  }
+  for (const optionId of [favorite, ...rest]) {
+    const value = optionId === favorite && guestLikesOption ? 'like' : 'dislike';
+    assert.equal((await guestAction('swipes', { optionId, value })).status, 200);
+  }
+  const result = await guestAction('swipes', { optionId: vetoed, value: 'veto' });
+  assert.equal(result.status, 200, result.error);
+  return { result, hostId: created.me.id, favorite, vetoed, hostAction, guestAction };
+}
+
+const vetoedLike = await finishRoundWithVeto(false, true);
+assert.equal(vetoedLike.result.room.status, 'swiping', 'the person whose only Like was vetoed gets a Second Look');
+assert.deepEqual(vetoedLike.result.room.secondLook.memberIds, [vetoedLike.hostId]);
+assert.deepEqual(vetoedLike.result.room.secondLook.optionIds, [vetoedLike.favorite]);
+const allowedPick = await vetoedLike.hostAction('second-look', { optionIds: [vetoedLike.vetoed, vetoedLike.favorite] });
+assert.equal(allowedPick.status, 200, allowedPick.error);
+assert.equal(allowedPick.room.winner.optionId, vetoedLike.favorite);
+assert.equal(allowedPick.room.winner.yes, 2);
+step('vetoing a member’s only Like offers a Second Look at eligible favorites');
+
+const restored = await finishRoundWithVeto(false, true);
+const secondLookVetoId = restored.result.me.swipes.at(-1).voteId;
+const restoredVote = await restored.guestAction('undo', { voteId: secondLookVetoId });
+assert.equal(restoredVote.undoneVoteId, secondLookVetoId);
+assert.equal(restoredVote.room.secondLook, null);
+const restoredResult = await restored.guestAction('swipes', { optionId: restored.vetoed, value: 'dislike' });
+assert.equal(restoredResult.room.status, 'tiebreak');
+assert.equal(restoredResult.room.secondLook, null);
+assert.ok(restoredResult.room.tiebreak.optionIds.includes(restored.vetoed));
+step('undoing a Veto makes the original Like eligible again');
+
+const eligibleSuper = await finishRoundWithVeto(true, true);
+assert.equal(eligibleSuper.result.room.status, 'matched');
+assert.equal(eligibleSuper.result.room.winner.optionId, eligibleSuper.favorite);
+assert.equal(eligibleSuper.result.room.secondLook, null);
+step('an eligible Super Like skips Second Look');
+
+const allLikesVetoed = await finishRoundWithVeto(false, false);
+assert.equal(allLikesVetoed.result.room.status, 'results');
+assert.equal(allLikesVetoed.result.room.secondLook, null);
+assert.deepEqual(allLikesVetoed.result.room.topPicks, []);
+step('every Like vetoed produces no Second Look candidates');
+
 sock.close();
 console.log('\nAll checks passed.');

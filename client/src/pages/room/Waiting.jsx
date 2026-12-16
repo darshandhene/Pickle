@@ -25,7 +25,7 @@ export default function Waiting({ room, derived, act, undo }) {
       {room.secondLook && (
         <p className="rounded-xl bg-pickle-50 px-4 py-2 text-sm text-pickle-800" role="status">
           {nameList(room.members.filter((m) => room.secondLook.memberIds.includes(m.id)).map((m) => m.nickname))}{' '}
-          passed on everything, so they’re taking a quick second look at what the group liked.
+          will take a quick second look at what the group liked.
         </p>
       )}
       <GroupProgress room={room} />

@@ -8,6 +8,7 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "test:flow": "node scripts/flow-test.js",
+    "test:large-rooms": "node scripts/large-room-test.js",
     "test:discovery": "node scripts/discovery-test.js"
   },
   "dependencies": {

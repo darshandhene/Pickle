@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 
 // Pure game logic for a room. Every function takes a Room document and
 // either reads it or mutates it in memory; callers save().
@@ -7,7 +7,6 @@ export const SWIPE_VALUES = ['like', 'dislike', 'super', 'veto'];
 export const TIEBREAK_SECONDS = 30;
 export const SECOND_LOOK_SECONDS = 60;
 const SECOND_LOOK_CARDS = 6;
-export const MAX_MEMBERS = 8;
 const ENDED = new Set(['results', 'tiebreak', 'matched', 'closed']);
 
 export const isEnded = (room) => ENDED.has(room.status);
@@ -68,8 +67,7 @@ export function findUnanimous(room) {
   return best;
 }
 
-/** Ranked list used when there is no unanimous match. Super Likes count double. */
-export function topPicks(room, limit = 5) {
+function rankedOptions(room) {
   const { counts, vetoed, activeCount } = tally(room);
   return room.options
     .filter((o) => !vetoed.has(o.id))
@@ -84,8 +82,13 @@ export function topPicks(room, limit = 5) {
         rating: o.rating ?? 0,
       };
     })
+    .sort((a, b) => b.score - a.score || b.approval - a.approval || b.rating - a.rating);
+}
+
+/** Ranked options with at least one Like or Super Like. */
+export function topPicks(room, limit = 5) {
+  return rankedOptions(room)
     .filter((pick) => pick.score > 0)
-    .sort((a, b) => b.score - a.score || b.approval - a.approval || b.rating - a.rating)
     .slice(0, limit)
     .map(({ rating, ...rest }) => rest);
 }
@@ -121,22 +124,28 @@ export function advance(room) {
   return decide(room);
 }
 
-const yesCount = (room, memberId) =>
-  memberSwipes(room, memberId).filter((s) => s.value === 'like' || s.value === 'super').length;
-
-/** The cards the others liked, best first: what someone who liked nothing gets to look at again. */
+/** The cards the others liked, best first: what someone without an eligible Like gets to review. */
 export function secondLookCards(room) {
   return topPicks(room, SECOND_LOOK_CARDS).map((p) => p.optionId);
 }
 
 /**
- * People who finished without a single like, while others did like something.
+ * People who finished without an eligible Like, while others liked an eligible card.
  * Their silence would hand the decision to the rest, so they get one second look first.
  */
 export function pendingSecondLook(room) {
-  if (room.status !== 'swiping' || !topPicks(room, 1).length) return [];
-  return activeMembers(room).filter(
-    (m) => !m.secondLookDone && memberState(room, m.id).finished && yesCount(room, m.id) === 0,
+  if (room.status !== 'swiping') return [];
+  const members = activeMembers(room);
+  const vetoed = vetoedIds(room);
+  const eligible = new Set(room.options.filter((option) => !vetoed.has(option.id)).map((option) => option.id));
+  const membersWithLikes = new Set(
+    room.swipes
+      .filter((swipe) => eligible.has(swipe.optionId) && (swipe.value === 'like' || swipe.value === 'super'))
+      .map((swipe) => swipe.memberId),
+  );
+  if (!members.some((member) => membersWithLikes.has(member.id))) return [];
+  return members.filter(
+    (member) => !member.secondLookDone && !membersWithLikes.has(member.id) && memberState(room, member.id, vetoed).finished,
   );
 }
 
@@ -163,17 +172,15 @@ export function expireSecondLook(room) {
   return true;
 }
 
-const MAX_FINALISTS = 6;
-
 /**
  * Majority rules: the option with the most yes votes (Super Likes count double)
- * wins. If several share the top score, everyone revotes between just those.
+ * wins. If several share the top score, the host chooses how to break the tie.
  * If nobody liked anything, the room shows the empty results screen.
  */
 export function decide(room) {
   room.endedAt = new Date();
-  const ranked = topPicks(room, room.options.length);
-  if (!ranked.length) {
+  const ranked = rankedOptions(room);
+  if (!ranked[0]?.score) {
     room.status = 'results';
     return 'results';
   }
@@ -182,7 +189,25 @@ export function decide(room) {
     setWinner(room, leaders[0].optionId, 'majority');
     return 'matched';
   }
-  startRevote(room, leaders.slice(0, MAX_FINALISTS).map((p) => p.optionId), 1);
+  const memberCount = activeMembers(room).length;
+  room.status = 'tiebreak';
+  room.tiebreak = {
+    optionIds: leaders.map((pick) => pick.optionId),
+    round: 1,
+    awaitingChoice: true,
+    votes: [],
+    swipeSummary: {
+      noSharedPick: memberCount === 2 && !ranked.some((pick) => pick.likes + pick.supers === memberCount),
+      memberCount,
+      score: leaders[0].score,
+      finalists: leaders.map((pick) => ({ optionId: pick.optionId, likedBy: pick.likes + pick.supers })),
+      otherOptions: ranked.slice(leaders.length).map((pick) => ({
+        optionId: pick.optionId,
+        score: pick.score,
+        likedBy: pick.likes + pick.supers,
+      })),
+    },
+  };
   return 'tiebreak';
 }
 
@@ -201,7 +226,7 @@ export function startTiebreak(room) {
   const picks = topPicks(room, room.options.length);
   if (picks.length < 2) return false;
   const leaders = picks.filter((p) => p.score === picks[0].score);
-  const finalists = leaders.length >= 2 ? leaders.slice(0, MAX_FINALISTS) : picks.slice(0, 2);
+  const finalists = leaders.length >= 2 ? leaders : picks.slice(0, 2);
   startRevote(room, finalists.map((p) => p.optionId), 1);
   return true;
 }
@@ -212,7 +237,7 @@ export function activeTiebreakVotes(room) {
 }
 
 export function resolveTiebreak(room) {
-  if (room.status !== 'tiebreak') return;
+  if (room.status !== 'tiebreak' || !room.tiebreak.endsAt) return;
   const ids = room.tiebreak.optionIds;
   const submitted = activeTiebreakVotes(room).filter((vote) => ids.includes(vote.optionId));
   if (!submitted.length) {
@@ -249,11 +274,11 @@ function clearLeader(options, value, margin) {
 }
 
 /**
- * "Let Pickle pick": settle a stalled tie with a practical reason when there is a clear one
+ * "Let Pickle pick": settle a score tie or a stalled revote with a practical reason when there is a clear one
  * (the only one open, clearly closer, clearly better rated), otherwise a coin flip.
  */
 export function pickleDecides(room, random = Math.random) {
-  if (room.status !== 'tiebreak' || !room.tiebreak?.stalled) return false;
+  if (room.status !== 'tiebreak' || !(room.tiebreak?.awaitingChoice || room.tiebreak?.stalled)) return false;
   const between = [...room.tiebreak.optionIds];
   let pool = between.map((id) => room.options.find((o) => o.id === id)).filter(Boolean);
   let why = null;
@@ -278,6 +303,12 @@ export function pickleDecides(room, random = Math.random) {
 
 /** "Revote again" on a stalled tie: a fresh timed round between the same finalists. */
 export function revoteAgain(room) {
+  if (room.status === 'tiebreak' && room.tiebreak.awaitingChoice) {
+    const { optionIds, swipeSummary } = room.tiebreak.toObject ? room.tiebreak.toObject() : room.tiebreak;
+    startRevote(room, optionIds);
+    room.tiebreak.swipeSummary = swipeSummary;
+    return true;
+  }
   if (room.status !== 'tiebreak' || !room.tiebreak?.stalled) return false;
   startRevote(room, [...room.tiebreak.optionIds], (room.tiebreak.round || 1) + 1);
   return true;
@@ -383,10 +414,19 @@ export function publicRoom(room) {
             round: room.tiebreak.round || 1,
             endsAt: room.tiebreak.endsAt || null,
             stalled: Boolean(room.tiebreak.stalled),
+            awaitingChoice: Boolean(room.tiebreak.awaitingChoice),
             voteCount: activeTiebreakVotes(room).length,
+            swipeSummary: room.tiebreak.swipeSummary ?? null,
           }
         : null,
   };
+}
+
+export function swipeVoteId(swipe) {
+  if (swipe.voteId) return swipe.voteId;
+  // A legacy vote has no stored ID. Its identity survives hydration and value changes.
+  const identity = JSON.stringify([swipe.memberId, swipe.optionId, swipe.at]);
+  return `legacy-${createHash('sha256').update(identity).digest('hex')}`;
 }
 
 /** The caller's own view: their swipes and which power-ups they have left. */
@@ -398,7 +438,7 @@ export function privateState(room, memberId) {
     id: member.id,
     nickname: member.nickname,
     isHost: member.id === room.hostMemberId,
-    swipes: memberSwipes(room, memberId).map((s) => ({ optionId: s.optionId, value: s.value })),
+    swipes: memberSwipes(room, memberId).map((s) => ({ optionId: s.optionId, value: s.value, voteId: swipeVoteId(s) })),
     superUsed: st.superUsed,
     vetoUsed: st.vetoUsed,
     finished: st.finished,

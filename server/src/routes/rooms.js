@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { Room } from '../models/Room.js';
 import { revokeRoomMembership } from '../socket.js';
@@ -7,9 +8,9 @@ import { buildDeck, enrichWinner, sanitizeFilters } from '../services/deck.js';
 import { CUISINES, GENRES } from '../services/sampleData.js';
 import { cleanAvatar, randomAvatar } from '../services/avatars.js';
 import {
-  MAX_MEMBERS, SWIPE_VALUES, activeMembers, activeTiebreakVotes, advance, decide, expireTiebreak, isEnded,
+  SWIPE_VALUES, activeMembers, activeTiebreakVotes, advance, decide, expireTiebreak, isEnded,
   answerSecondLook, expireSecondLook, memberState, pickleDecides, pickWinners, privateState, publicRoom, randomCode, resolveTiebreak, revoteAgain, setWinner, startTiebreak,
-  topPicks, vetoedIds, withRoomLock,
+  swipeVoteId, topPicks, vetoedIds, withRoomLock,
 } from '../services/roomLogic.js';
 
 const router = Router();
@@ -95,11 +96,11 @@ function scheduleTiebreak(room, io) {
   timers.set(code, timer);
 }
 
-async function commit(req, res, room, member) {
+async function commit(req, res, room, member, result = {}) {
   await saveOutcome(room);
   scheduleTiebreak(room, req.app.get('io'));
   broadcast(req, room);
-  res.json({ room: publicRoom(room), me: member ? privateState(room, member.id) : null });
+  res.json({ room: publicRoom(room), me: member ? privateState(room, member.id) : null, ...result });
 }
 
 /** A signed-in person's avatar as plain numbers, copied into the room. */
@@ -179,7 +180,6 @@ router.post('/:code/join', optionalUser, async (req, res) => {
     }
 
     if (room.status !== 'lobby') throw httpError(409, 'This round has already started.');
-    if (activeMembers(room).length >= MAX_MEMBERS) throw httpError(409, `This room is full (${MAX_MEMBERS} people max).`);
 
     let nickname = String(req.body?.nickname || req.user?.name || '').trim().replace(/\s+/g, ' ').slice(0, 20);
     if (!nickname) throw httpError(400, 'Pick a nickname so your friends know who you are.');
@@ -310,7 +310,6 @@ router.post('/:code/start', async (req, res) => {
     if (room.needsFilterEdit) throw httpError(409, 'Save the new filters before starting.');
     const members = activeMembers(room);
     if (members.length < 2) throw httpError(409, 'Invite at least one friend before starting.');
-    if (members.length > MAX_MEMBERS) throw httpError(409, `Only ${MAX_MEMBERS} people can play at once.`);
     if (members.some((m) => !m.ready)) throw httpError(409, 'Everyone must be ready before starting.');
     await applyGroupPick(room);
     room.status = 'swiping';
@@ -325,7 +324,20 @@ router.post('/:code/swipes', async (req, res) => {
   await withRoomLock(code, async () => {
     const room = await loadRoom(code);
     const member = memberFromRequest(req, room);
-    const { optionId, value } = req.body || {};
+    const { optionId, value, voteId } = req.body || {};
+    if (voteId !== undefined) {
+      if (typeof voteId !== 'string' || !/^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(voteId)) {
+        throw httpError(400, 'Invalid swipe vote ID.');
+      }
+      const matchesId = (swipe) => swipe.memberId === member.id && swipe.voteId === voteId;
+      const recorded = room.swipes.find(matchesId) || room.undoneSwipes.find(matchesId);
+      if (recorded) {
+        if (recorded.optionId !== optionId || (recorded.originalValue ?? recorded.value) !== value) {
+          throw httpError(409, 'This vote ID was used for a different swipe.');
+        }
+        return res.json({ room: publicRoom(room), me: privateState(room, member.id) });
+      }
+    }
     if (room.status !== 'swiping') throw httpError(409, room.status === 'lobby' ? 'Wait for the host to start.' : 'Swiping is over for this round.');
     if (!SWIPE_VALUES.includes(value)) throw httpError(400, 'Unknown swipe.');
     if (!room.options.some((o) => o.id === optionId)) throw httpError(404, 'That card isn’t in this deck.');
@@ -335,7 +347,7 @@ router.post('/:code/swipes', async (req, res) => {
     if (value === 'super' && st.superUsed) throw httpError(409, 'You’ve already used your Super Like.');
     if (value === 'veto' && st.vetoUsed) throw httpError(409, 'You’ve already used your Veto.');
 
-    room.swipes.push({ memberId: member.id, optionId, value });
+    room.swipes.push({ voteId: voteId ?? randomUUID(), memberId: member.id, optionId, value, originalValue: value });
     advance(room);
     await commit(req, res, room, member);
   });
@@ -354,21 +366,33 @@ router.post('/:code/second-look', async (req, res) => {
   });
 });
 
-// POST /api/rooms/:code/undo: take back your last swipe.
+// POST /api/rooms/:code/undo: take back the specified vote if it is still your latest.
 router.post('/:code/undo', async (req, res) => {
   const code = normCode(req.params.code);
   await withRoomLock(code, async () => {
     const room = await loadRoom(code);
     const member = memberFromRequest(req, room);
     if (room.status !== 'swiping') throw httpError(409, 'You can only undo while swiping.');
-    let idx = -1;
-    for (let i = room.swipes.length - 1; i >= 0; i -= 1) {
-      if (room.swipes[i].memberId === member.id) { idx = i; break; }
+    const { voteId } = req.body || {};
+    if (typeof voteId !== 'string' || !voteId.trim()) throw httpError(400, 'Choose the swipe to undo.');
+
+    const idx = room.swipes.findLastIndex((swipe) => swipe.memberId === member.id);
+    if (idx === -1 || swipeVoteId(room.swipes[idx]) !== voteId) {
+      const stillExists = room.swipes.some((swipe) => swipe.memberId === member.id && swipeVoteId(swipe) === voteId);
+      if (stillExists) throw httpError(409, 'Only your latest swipe can be undone.');
+      return res.json({ room: publicRoom(room), me: privateState(room, member.id), undoneVoteId: null });
     }
-    if (idx === -1) throw httpError(409, 'Nothing to undo yet.');
-    room.swipes.splice(idx, 1);
+    const [removed] = room.swipes.splice(idx, 1);
+    if (removed.voteId) {
+      room.undoneSwipes.push({
+        memberId: member.id,
+        voteId: removed.voteId,
+        optionId: removed.optionId,
+        value: removed.originalValue ?? removed.value,
+      });
+    }
     room.secondLookEndsAt = undefined; // someone is swiping again: the result isn't due yet
-    await commit(req, res, room, member);
+    await commit(req, res, room, member, { undoneVoteId: voteId });
   });
 });
 
@@ -476,10 +500,10 @@ router.post('/:code/tiebreak/vote', async (req, res) => {
     if (await settleExpiredTiebreak(room, req.app.get('io'))) throw httpError(409, 'The tie-breaker is over.');
     if (room.status !== 'tiebreak') throw httpError(409, 'The tie-breaker is over.');
     const { optionId, endsAt } = req.body || {};
+    if (!room.tiebreak.endsAt) throw httpError(409, 'A revote has not started.');
     if (endsAt !== undefined && endsAt !== room.tiebreak.endsAt.toISOString()) {
       throw httpError(409, 'This vote is for an earlier tie-breaker.');
     }
-    if (room.tiebreak.stalled) throw httpError(409, 'Choose to revote again or let Pickle pick.');
     if (!room.tiebreak.optionIds.includes(optionId)) throw httpError(400, 'Vote for one of the finalists.');
     if (room.tiebreak.votes.some((v) => v.memberId === member.id)) throw httpError(409, 'You already voted.');
     room.tiebreak.votes.push({ memberId: member.id, optionId });
@@ -490,16 +514,19 @@ router.post('/:code/tiebreak/vote', async (req, res) => {
   });
 });
 
-// POST /api/rooms/:code/tiebreak/decide  { choice: 'revote' | 'pickle' }
-// After a revote is still tied, anyone in the group can start another revote or let Pickle pick.
+// POST /api/rooms/:code/tiebreak/decide  { choice: 'revote' | 'pickle', initial?: boolean }
+// The host decides the first step. Any member can act after a stalled runoff.
 router.post('/:code/tiebreak/decide', async (req, res) => {
   const code = normCode(req.params.code);
   await withRoomLock(code, async () => {
     const room = await loadRoom(code);
     const member = memberFromRequest(req, room);
-    const { choice } = req.body || {};
-    if (!['revote', 'pickle'].includes(choice)) throw httpError(400, 'Choose revote or pickle.');
-    if (room.status !== 'tiebreak' || !room.tiebreak?.stalled) throw httpError(409, 'Someone already chose.');
+    const { choice, initial = false } = req.body || {};
+    if (!['revote', 'pickle'].includes(choice) || typeof initial !== 'boolean') throw httpError(400, 'Choose revote or pickle.');
+    if (room.status !== 'tiebreak' || (initial ? !room.tiebreak.awaitingChoice : !room.tiebreak.stalled)) {
+      throw httpError(409, 'Someone already chose.');
+    }
+    if (initial) requireHost(room, member);
     if (choice === 'revote') revoteAgain(room);
     else pickleDecides(room);
     await commit(req, res, room, member);
