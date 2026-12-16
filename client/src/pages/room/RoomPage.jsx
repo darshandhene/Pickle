@@ -107,6 +107,12 @@ function RoomView({ code }) {
       {room.notice && room.status === 'lobby' && (
         <p className="rounded-xl bg-amber-400/10 px-4 py-2 text-sm text-amber-200 ring-1 ring-amber-400/25">{room.notice}</p>
       )}
+      {r.needsSwipeRetry && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-400/10 p-3 text-sm text-ink">
+          <p role="status">We couldn’t confirm your swipe. Try again when you’re connected.</p>
+          <Button size="sm" variant="secondary" onClick={r.retrySwipes}>Retry swipe</Button>
+        </div>
+      )}
       {/* Each stage of the room (lobby, swiping, results…) settles in, instead of snapping. */}
       <div key={lookingAgain ? 'second-look' : room.status === 'swiping' && !r.derived.remaining.length ? 'waiting' : room.status} className="view-enter">
         {view}

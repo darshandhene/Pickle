@@ -326,7 +326,20 @@ router.post('/:code/swipes', async (req, res) => {
   await withRoomLock(code, async () => {
     const room = await loadRoom(code);
     const member = memberFromRequest(req, room);
-    const { optionId, value } = req.body || {};
+    const { optionId, value, voteId } = req.body || {};
+    if (voteId !== undefined) {
+      if (typeof voteId !== 'string' || !/^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(voteId)) {
+        throw httpError(400, 'Invalid swipe vote ID.');
+      }
+      const matchesId = (swipe) => swipe.memberId === member.id && swipe.voteId === voteId;
+      const recorded = room.swipes.find(matchesId) || room.undoneSwipes.find(matchesId);
+      if (recorded) {
+        if (recorded.optionId !== optionId || (recorded.originalValue ?? recorded.value) !== value) {
+          throw httpError(409, 'This vote ID was used for a different swipe.');
+        }
+        return res.json({ room: publicRoom(room), me: privateState(room, member.id) });
+      }
+    }
     if (room.status !== 'swiping') throw httpError(409, room.status === 'lobby' ? 'Wait for the host to start.' : 'Swiping is over for this round.');
     if (!SWIPE_VALUES.includes(value)) throw httpError(400, 'Unknown swipe.');
     if (!room.options.some((o) => o.id === optionId)) throw httpError(404, 'That card isn’t in this deck.');
@@ -336,7 +349,7 @@ router.post('/:code/swipes', async (req, res) => {
     if (value === 'super' && st.superUsed) throw httpError(409, 'You’ve already used your Super Like.');
     if (value === 'veto' && st.vetoUsed) throw httpError(409, 'You’ve already used your Veto.');
 
-    room.swipes.push({ voteId: randomUUID(), memberId: member.id, optionId, value });
+    room.swipes.push({ voteId: voteId ?? randomUUID(), memberId: member.id, optionId, value, originalValue: value });
     advance(room);
     await commit(req, res, room, member);
   });
@@ -371,7 +384,15 @@ router.post('/:code/undo', async (req, res) => {
       if (stillExists) throw httpError(409, 'Only your latest swipe can be undone.');
       return res.json({ room: publicRoom(room), me: privateState(room, member.id), undoneVoteId: null });
     }
-    room.swipes.splice(idx, 1);
+    const [removed] = room.swipes.splice(idx, 1);
+    if (removed.voteId) {
+      room.undoneSwipes.push({
+        memberId: member.id,
+        voteId: removed.voteId,
+        optionId: removed.optionId,
+        value: removed.originalValue ?? removed.value,
+      });
+    }
     room.secondLookEndsAt = undefined; // someone is swiping again: the result isn't due yet
     await commit(req, res, room, member, { undoneVoteId: voteId });
   });

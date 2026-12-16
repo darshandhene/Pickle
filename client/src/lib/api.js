@@ -54,7 +54,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path, { method = 'GET', body, room } = {}) {
+export async function api(path, { method = 'GET', body, room, timeoutMs } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   const userToken = store.userToken();
   if (userToken) headers.Authorization = `Bearer ${userToken}`;
@@ -64,7 +64,12 @@ export async function api(path, { method = 'GET', body, room } = {}) {
   }
   let res;
   try {
-    res = await fetch(`${BASE}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    res = await fetch(`${BASE}${path}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+      signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
+    });
   } catch {
     throw new ApiError('Can’t reach Pickle right now. Check your connection and try again.', 0);
   }

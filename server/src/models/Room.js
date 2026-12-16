@@ -52,6 +52,7 @@ const memberSchema = new Schema(
 const swipeSchema = new Schema(
   {
     voteId: String,
+    originalValue: String,
     memberId: { type: String, required: true },
     optionId: { type: String, required: true },
     value: { type: String, enum: ['like', 'dislike', 'super', 'veto'], required: true },
@@ -79,6 +80,7 @@ const roomSchema = new Schema(
     options: [optionSchema],
     members: [memberSchema],
     swipes: [swipeSchema],
+    undoneSwipes: [{ _id: false, memberId: String, voteId: String, optionId: String, value: String }],
     winner: {
       optionId: String,
       reason: { type: String, enum: ['unanimous', 'majority', 'top-pick', 'tiebreak', 'pickle'] },

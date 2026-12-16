@@ -1,6 +1,7 @@
 // End-to-end check of a group session against a running API.
 // Usage: API=http://localhost:4000 node scripts/flow-test.js
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { io } from 'socket.io-client';
 
 const API = process.env.API || 'http://localhost:4000';
@@ -156,6 +157,26 @@ assert.equal(superUndo.me.superUsed, false);
 assert.deepEqual((await undo(host, earlierId)).me.swipes, []);
 step('targeted Undo is safe to repeat and restores a spent Super Like');
 
+const retryableSwipe = { optionId: b, value: 'like', voteId: randomUUID() };
+const sendRetryable = (body = retryableSwipe) => roomAction(code, 'swipes', host, body);
+const attempts = await Promise.all([sendRetryable(), sendRetryable()]);
+for (const response of attempts) {
+  assert.equal(response.status, 200, 'an identical swipe retry should succeed');
+  assert.deepEqual(response.me.swipes, [retryableSwipe]);
+}
+assert.equal((await sendRetryable({ ...retryableSwipe, value: 'dislike' })).status, 409);
+assert.equal((await sendRetryable({ ...retryableSwipe, optionId: c })).status, 409);
+assert.equal((await sendRetryable({ ...retryableSwipe, voteId: 'invalid' })).status, 400);
+assert.equal((await undo(host, retryableSwipe.voteId)).undoneVoteId, retryableSwipe.voteId);
+assert.deepEqual((await sendRetryable()).me.swipes, [], 'replay must not restore an undone swipe');
+assert.equal((await sendRetryable({ ...retryableSwipe, value: 'dislike' })).status, 409);
+const freshSwipe = { ...retryableSwipe, voteId: randomUUID() };
+assert.deepEqual((await sendRetryable(freshSwipe)).me.swipes, [freshSwipe]);
+assert.deepEqual((await sendRetryable()).me.swipes, [freshSwipe]);
+assert.equal((await undo(host, freshSwipe.voteId)).undoneVoteId, freshSwipe.voteId);
+step('swipe requests are idempotent through Undo and a fresh swipe on the same card');
+
+
 // Unanimous match on c (one Super Like)
 const hostSocket = io(API, { transports: ['websocket'], autoConnect: false });
 const subscribeHost = () => hostSocket.timeout(3000).emitWithAck('room:subscribe', { code, token: host });
@@ -182,12 +203,20 @@ assert.ok(concurrent.every((response) => response.status === 200));
 // Everyone liking a card no longer ends the round: everyone sees every card.
 assert.ok(concurrent.every((response) => response.room.status === 'swiping'));
 let last;
+let finalSwipe;
 for (const rt of [host, g1.roomToken, g2.roomToken]) {
-  for (const id of [b, ...deck.slice(3).map((o) => o.id)]) last = await swipe(rt, id, 'dislike');
+  for (const optionId of [b, ...deck.slice(3).map((o) => o.id)]) {
+    finalSwipe = { optionId, value: 'dislike', voteId: randomUUID() };
+    last = await roomAction(code, 'swipes', rt, finalSwipe);
+  }
 }
 assert.equal(last.room.status, 'matched');
 assert.equal(last.room.winner.optionId, c);
 assert.equal(last.room.winner.reason, 'majority');
+const finalReplay = await roomAction(code, 'swipes', g2.roomToken, finalSwipe);
+assert.equal(finalReplay.status, 200, 'the final swipe can be retried after deciding the winner');
+assert.equal(finalReplay.room.revision, last.room.revision);
+assert.deepEqual(finalReplay.room.winner, last.room.winner);
 await new Promise((r) => setTimeout(r, 300));
 assert.equal(states.at(-1).status, 'matched');
 step('everyone swipes the full deck; the majority pick is broadcast in real time');

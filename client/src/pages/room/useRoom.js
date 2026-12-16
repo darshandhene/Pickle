@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
-import { SOCKET_URL, api, store } from '../../lib/api.js';
+import { ApiError, SOCKET_URL, api, store } from '../../lib/api.js';
 import { useToast } from '../../lib/toast.jsx';
 
 /**
@@ -28,6 +28,12 @@ function personalOrder(options, seedText) {
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
+}
+
+const SWIPE_TIMEOUT_MS = 6000;
+
+function makeVoteId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export function useRoom(code) {
@@ -60,11 +66,12 @@ export function useRoom(code) {
     );
   }, [applyRoom, code]);
 
-  const refresh = useCallback(async () => {
-    const response = await api(`/api/rooms/${code}`, { room: code }).catch(() => null);
-    if (!response) return;
+  const refresh = useCallback(async (timeoutMs) => {
+    const response = await api(`/api/rooms/${code}`, { room: code, timeoutMs }).catch(() => null);
+    if (!response?.room) return null;
     if (response.me) apply(response);
     else rejoin();
+    return response;
   }, [code, apply, rejoin]);
 
   // REST is also usable while Socket.IO is reconnecting.
@@ -164,14 +171,47 @@ export function useRoom(code) {
     }
   }, [act, navigate]);
 
-  const swipe = useCallback(
-    async (optionId, value) => {
-      setPending((p) => [...p, { optionId, value }]);
-      await act('/swipes', { optionId, value });
-      setPending((p) => p.filter((x) => x.optionId !== optionId));
-    },
-    [act],
-  );
+  const submitSwipe = useCallback(async ({ optionId, value, voteId }) => {
+    const finish = () => setPending((votes) => votes.filter((vote) => vote.voteId !== voteId));
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const response = await api(`/api/rooms/${code}/swipes`, {
+          method: 'POST',
+          room: code,
+          body: { optionId, value, voteId },
+          timeoutMs: SWIPE_TIMEOUT_MS,
+        });
+        if (!response.me || response.room?.code !== code) continue;
+        apply(response);
+        finish();
+        return;
+      } catch (err) {
+        const rejected = err instanceof ApiError && [400, 401, 403, 404, 409, 422].includes(err.status);
+        if (rejected) {
+          const snapshot = await refresh(SWIPE_TIMEOUT_MS);
+          if (!snapshot) break;
+          toast(err.message, 'error');
+          finish();
+          return;
+        }
+      }
+    }
+    setPending((votes) => votes.map((vote) => vote.voteId === voteId ? { ...vote, needsRetry: true } : vote));
+  }, [apply, code, refresh, toast]);
+
+  const swipe = useCallback((optionId, value) => {
+    const vote = { optionId, value, voteId: makeVoteId() };
+    setPending((votes) => [...votes, vote]);
+    void submitSwipe(vote);
+  }, [submitSwipe]);
+
+  const retrySwipes = () => {
+    for (const vote of pending.filter((item) => item.needsRetry)) {
+      setPending((votes) => votes.map((item) => item.voteId === vote.voteId ? { ...item, needsRetry: false } : item));
+      void submitSwipe(vote);
+    }
+  };
+  const needsSwipeRetry = pending.some((vote) => vote.needsRetry);
 
   const options = room?.options;
   const meId = me?.id;
@@ -218,5 +258,5 @@ export function useRoom(code) {
     }
   }, [act, me, pending.length, toast]);
 
-  return { room, me, error, connected, derived, act, swipe, undo, leave, refresh, rematch, joinNextRound };
+  return { room, me, error, connected, derived, act, swipe, needsSwipeRetry, retrySwipes, undo, leave, refresh, rematch, joinNextRound };
 }
