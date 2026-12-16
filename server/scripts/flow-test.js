@@ -65,13 +65,14 @@ const g2 = await call('POST', `/api/rooms/${code}/join`, { body: { nickname: 'ra
 assert.equal(g2.me.nickname, 'ravi 2');
 step('two guests joined (duplicate nickname de-duplicated)');
 
-const extra = await Promise.all(Array.from({ length: 5 }, (_, i) =>
+const extra = await Promise.all(Array.from({ length: 6 }, (_, i) =>
   roomAction(code, 'join', undefined, { nickname: `Extra ${i}` }),
 ));
 assert.ok(extra.every((guest) => guest.status === 201));
-assert.equal((await roomAction(code, 'join', undefined, { nickname: 'Ninth' })).status, 409);
+const expandedRoom = await call('GET', `/api/rooms/${code}`, { roomToken: host });
+assert.equal(expandedRoom.room.members.length, 9);
 for (const guest of extra) assert.equal((await roomAction(code, 'leave', guest.roomToken)).status, 200);
-step('six-character room and capacity enforced');
+step('six-character room accepts a ninth player');
 
 // Live updates over Socket.IO
 const sock = io(API, { transports: ['websocket'] });

@@ -3,12 +3,15 @@ import { Avatar } from '../../components/ui.jsx';
 
 export function GroupProgress({ room }) {
   const { finished, total } = room.progress;
+  const preview = room.members.slice(0, 6);
+  const remaining = total - preview.length;
   return (
     <div className="flex items-center justify-center gap-3" role="status" aria-live="polite">
       <div className="flex -space-x-2" aria-hidden="true">
-        {room.members.slice(0, 6).map((m) => (
+        {preview.map((m) => (
           <Avatar key={m.id} name={m.nickname} avatar={m.avatar} size="sm" />
         ))}
+        {remaining > 0 && <span className="z-10 grid h-7 min-w-7 place-items-center rounded-full bg-surface-2 px-1 text-xs font-semibold ring-1 ring-line">+{remaining}</span>}
       </div>
       <p className="text-sm font-semibold text-label-2">
         {finished} of {total} {total === 1 ? 'person' : 'friends'} finished

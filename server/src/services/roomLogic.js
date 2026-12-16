@@ -7,7 +7,6 @@ export const SWIPE_VALUES = ['like', 'dislike', 'super', 'veto'];
 export const TIEBREAK_SECONDS = 30;
 export const SECOND_LOOK_SECONDS = 60;
 const SECOND_LOOK_CARDS = 6;
-export const MAX_MEMBERS = 8;
 const ENDED = new Set(['results', 'tiebreak', 'matched', 'closed']);
 
 export const isEnded = (room) => ENDED.has(room.status);

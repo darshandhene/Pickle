@@ -14,7 +14,7 @@ Pickle is a real-time group decision app. A host creates a room for **restaurant
 | Create a room: Restaurants (location, radius, price, cuisine, dietary, open now) or Movies (genre, rating, era) | ✅ |
 | Deck of about 20 options from OpenStreetMap / TMDB | ✅ with a built-in sample deck when no keys are set |
 | Invite by link, six-character room code or QR code. Guests join the live lobby with a nickname. | ✅ |
-| 2–8 participants, Ready status and host filter editing in the lobby | ✅ |
+| At least two participants, Ready status and host filter editing in the lobby | ✅ |
 | Swipe by drag, buttons or arrow keys; one Super Like (counts double); one Veto (removes an option for everyone, confirmed first); undo last swipe | ✅ |
 | Real-time match reveal for everyone, with directions, menu/website or trailer links | ✅ |
 | Top Picks fallback and 30-second tie-breaker | ✅ |
@@ -102,7 +102,15 @@ With the API running:
 npm run test:flow -w server
 ```
 
-This script registers a host, creates a room, adds two guests, connects over Socket.IO and checks room capacity, host filter edits, Ready status, host-only start, late join rejection, Veto, undo, Super Like limits, a unanimous match broadcast live, privacy of votes, rematch, the Top Picks fallback, the tie-breaker, history, favorites (unsafe links are dropped), all-pass recovery, and restaurant filters.
+This script registers a host, creates a room, adds two guests, connects over Socket.IO and checks joining beyond eight players, host filter edits, Ready status, host-only start, late join rejection, Veto, undo, Super Like limits, a unanimous match broadcast live, privacy of votes, rematch, the Top Picks fallback, the tie-breaker, history, favorites (unsafe links are dropped), all-pass recovery, and restaurant filters.
+
+Run the large-room checks against a local API backed by a disposable database. The suite creates rooms of 9, 25, and 100 synthetic players and checks concurrent joins, readiness, full-deck swiping, reconnects, revotes, and live updates to all sockets.
+
+```bash
+API=http://localhost:4000 npm run test:large-rooms -w server
+```
+
+The largest verified local run completed a 20-card round and revote with 100 active members and 100 sockets. Under simultaneous requests in that run, swipe and revote p95 round-trip times were about 6.5 s and 7.8 s. The persisted room was about 421 KiB, and the largest shared snapshot was about 35 KiB. These are local burst measurements for the current single-instance implementation.
 
 ## REST API
 
@@ -118,7 +126,7 @@ All room actions identify the member with an `x-room-token` header (returned whe
 | `GET /api/rooms/:code`, `POST /api/rooms/:code/join` | Room details; join as a member or a guest |
 | `POST /api/rooms/:code/ready` | Set your lobby readiness with `{ ready: boolean }` |
 | `POST /api/rooms/:code/filters` | Host saves lobby `{ filters }`, rebuilds the deck and resets Ready status |
-| `POST /api/rooms/:code/start` | Host starts swiping once all 2–8 participants are ready |
+| `POST /api/rooms/:code/start` | Host starts swiping once at least two participants are present and everyone is ready |
 | `POST /api/rooms/:code/swipes` | `{ optionId, value: like \| dislike \| super \| veto }` |
 | `POST /api/rooms/:code/undo`, `POST /api/rooms/:code/leave` | Undo your last swipe; leave the room |
 | `POST /api/rooms/:code/end` | Host skips waiting and goes to results |

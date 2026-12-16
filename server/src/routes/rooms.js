@@ -8,7 +8,7 @@ import { buildDeck, enrichWinner, sanitizeFilters } from '../services/deck.js';
 import { CUISINES, GENRES } from '../services/sampleData.js';
 import { cleanAvatar, randomAvatar } from '../services/avatars.js';
 import {
-  MAX_MEMBERS, SWIPE_VALUES, activeMembers, activeTiebreakVotes, advance, decide, expireTiebreak, isEnded,
+  SWIPE_VALUES, activeMembers, activeTiebreakVotes, advance, decide, expireTiebreak, isEnded,
   answerSecondLook, expireSecondLook, memberState, pickleDecides, pickWinners, privateState, publicRoom, randomCode, resolveTiebreak, revoteAgain, setWinner, startTiebreak,
   swipeVoteId, topPicks, vetoedIds, withRoomLock,
 } from '../services/roomLogic.js';
@@ -180,7 +180,6 @@ router.post('/:code/join', optionalUser, async (req, res) => {
     }
 
     if (room.status !== 'lobby') throw httpError(409, 'This round has already started.');
-    if (activeMembers(room).length >= MAX_MEMBERS) throw httpError(409, `This room is full (${MAX_MEMBERS} people max).`);
 
     let nickname = String(req.body?.nickname || req.user?.name || '').trim().replace(/\s+/g, ' ').slice(0, 20);
     if (!nickname) throw httpError(400, 'Pick a nickname so your friends know who you are.');
@@ -311,7 +310,6 @@ router.post('/:code/start', async (req, res) => {
     if (room.needsFilterEdit) throw httpError(409, 'Save the new filters before starting.');
     const members = activeMembers(room);
     if (members.length < 2) throw httpError(409, 'Invite at least one friend before starting.');
-    if (members.length > MAX_MEMBERS) throw httpError(409, `Only ${MAX_MEMBERS} people can play at once.`);
     if (members.some((m) => !m.ready)) throw httpError(409, 'Everyone must be ready before starting.');
     await applyGroupPick(room);
     room.status = 'swiping';
